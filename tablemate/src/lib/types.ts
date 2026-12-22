@@ -24,6 +24,8 @@ export interface Utterance {
   typed?: boolean;
   /** Who said it, when the transcriber can tell voices apart (player name or "someone"). */
   speaker?: string;
+  /** Raw voice id from the transcriber; `speaker` is derived from it and the session's voice map. */
+  voice?: string;
   /** Addressed to Tablemate by name; it was answered directly, so the listener shouldn't re-answer. */
   addressed?: boolean;
 }

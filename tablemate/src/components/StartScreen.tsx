@@ -229,7 +229,8 @@ export function StartScreen({ onReady }: { onReady: (s: Session) => void }) {
             )}
           </button>
           <p className="muted small">
-            Your browser's speech recognition turns audio into text (some browsers use their vendor's cloud for this).
+            While the mic is on, audio streams to a transcription service (Soniox) and Tablemate doesn't store it. Make sure
+            everyone at the table knows it's listening.
             Tablemate sends Claude text only, and only at moments that look worth checking.
           </p>
         </section>

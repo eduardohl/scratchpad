@@ -36,6 +36,9 @@ const only = option("only")?.split(",").filter(Boolean);
 const speakers = !flag("no-speakers");
 const grade = live && !flag("no-grade");
 
+/** Scripts run side by side; each is its own conversation, so results don't affect each other. */
+const CONCURRENCY = 6;
+
 const TARGETS = { precision: 0.9, recall: 0.7, wrongRulingsWithRulebook: 0 };
 
 // ---- playbooks ---------------------------------------------------------------
@@ -191,16 +194,21 @@ async function main() {
   const scores: ScriptScore[] = [];
   const runScripts: Script[] = [];
   console.log("");
-  for (const script of scripts) {
-    const brief = await briefFor(configFor(script));
-    for (let r = 0; r < repeat; r++) {
-      const sim = await simulate(script, brief, listener, { ...DEFAULT_SIM, speakers });
+  const queue = scripts.flatMap((script) => Array.from({ length: repeat }, () => script));
+  const events: Record<string, unknown>[] = [];
+  const briefs = new Map<string, Promise<GameBrief>>(); // repeats share one playbook
+  const worker = async () => {
+    for (let script = queue.shift(); script; script = queue.shift()) {
+      if (!briefs.has(script.id)) briefs.set(script.id, briefFor(configFor(script)));
+      const sim = await simulate(script, await briefs.get(script.id)!, listener, { ...DEFAULT_SIM, speakers });
       const score = await scoreScript(script, sim, grader);
       printScript(score);
       scores.push(score);
       runScripts.push(script);
+      events.push({ script: script.id, events: sim.events });
     }
-  }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
   const sum = summarize(scores, runScripts);
   printSummary(sum);
@@ -211,7 +219,7 @@ async function main() {
   const file = path.join(outDir, `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
   writeFileSync(
     file,
-    JSON.stringify({ options: { repeat, speakers, grade, listener: LISTENER_MODEL }, summary: sum, scores }, null, 2),
+    JSON.stringify({ options: { repeat, speakers, grade, listener: LISTENER_MODEL }, summary: sum, scores, events }, null, 2),
   );
   console.log(`\nFull results: ${path.relative(process.cwd(), file)}`);
 }

@@ -18,7 +18,9 @@ import {
 import type { Clock } from "@/lib/engine";
 import type { FeedItem, Session } from "@/lib/session";
 import type { AskMode, ListenResult, Phase, Settings, Utterance } from "@/lib/types";
-import { chime, speak, useSpeech } from "./useSpeech";
+import { detectIntro, nameSpeakers } from "@/lib/voices";
+import { chime, speak } from "./useSpeech";
+import { useTranscriber } from "./useTranscriber";
 
 export type { FeedItem, Session } from "@/lib/session";
 export { newSession } from "@/lib/session";
@@ -135,7 +137,7 @@ export function useTable(initial: Session) {
             state: s.state,
             mode,
             question: question || "Someone called your name. Briefly ask what they need, or answer if the recent conversation makes it obvious.",
-            recent: s.utterances.slice(-25),
+            recent: nameSpeakers(s.utterances.slice(-25), s.voices ?? {}),
           }),
         });
         if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? "Request failed");
@@ -167,17 +169,32 @@ export function useTable(initial: Session) {
   // ---- hearing -------------------------------------------------------------
 
   const hear = useCallback(
-    (text: string, typed = false) => {
+    (text: string, { typed = false, voice }: { typed?: boolean; voice?: string } = {}) => {
       // Anything typed into the ask bar is addressed to Tablemate by definition.
       const wake = typed ? { addressed: true, rest: text } : detectWake(text, sRef.current.settings.wakeWords);
-      const utterance: Utterance = { id: uid(), text, at: Date.now(), typed, addressed: wake.addressed || undefined };
-      update((s) => ({ ...s, utterances: [...s.utterances, utterance].slice(-MAX_UTTERANCES) }));
+      update((s) => {
+        // Segments can arrive together; keep times strictly increasing so none is skipped as "seen".
+        const at = Math.max(Date.now(), (s.utterances.at(-1)?.at ?? 0) + 1);
+        const utterance: Utterance = { id: uid(), text, at, typed, voice, addressed: wake.addressed || undefined };
+        // "Eu sou o Rafa" claims this voice. After setup, only a voice nobody has claimed.
+        const player = voice && (s.state.phase === "setup" || !s.voices?.[voice]) ? detectIntro(text, s.config.players) : null;
+        return {
+          ...s,
+          utterances: [...s.utterances, utterance].slice(-MAX_UTTERANCES),
+          voices: voice && player ? { ...s.voices, [voice]: player } : s.voices,
+        };
+      });
       if (wake.addressed) void ask(wake.rest);
     },
     [ask, update],
   );
 
-  const speech = useSpeech({ onFinal: (t) => hear(t), mutedRef, lang: speechLang(session) });
+  const speech = useTranscriber({
+    onSegment: ({ text, speaker }) => hear(text, { voice: speaker ?? undefined }),
+    sessionRef: sRef,
+    mutedRef,
+    lang: speechLang(session),
+  });
   const interimRef = useRef("");
   interimRef.current = speech.interim;
 
@@ -304,6 +321,14 @@ export function useTable(initial: Session) {
         const tip = s.tips.find((t) => t.id === id);
         if (!tip) return s;
         return { ...s, tips: s.tips.filter((t) => t.id !== id), feed: [...s.feed, { ...tip, delivery: "card" as const }] };
+      }),
+    /** Fix or clear who a voice belongs to; past lines follow. */
+    assignVoice: (voice: string, player: string | null) =>
+      update((s) => {
+        const voices = { ...s.voices };
+        if (player) voices[voice] = player;
+        else delete voices[voice];
+        return { ...s, voices };
       }),
     clearTips: () => update((s) => ({ ...s, tips: [] })),
     setSettings: (patch: Partial<Settings>) => update((s) => ({ ...s, settings: { ...s.settings, ...patch } })),

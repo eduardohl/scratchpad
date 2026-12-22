@@ -3,6 +3,7 @@
 // (code-switching), and how fast final words arrive.
 //
 //   npm run bakeoff                                  # every provider with a key set
+//   npm run bakeoff -- --only soniox --no-endpoint     # Soniox without endpoint detection
 //   npm run bakeoff -- --only soniox --file evals/.cache/audio/br-gamenight-tm-noise1.5.wav
 //
 // Keys: ASSEMBLYAI_API_KEY, SONIOX_API_KEY. Audio is streamed at real speed, so a
@@ -120,10 +121,12 @@ async function assemblyai(pcm: Buffer, sampleRate: number, truth: Truth): Promis
   });
 }
 
-// ---- Soniox (stt-rt-v5, real-time diarization in every language) ---------------------
+// ---- Soniox (stt-rt-v6, real-time diarization in every language) ---------------------
 
 async function soniox(pcm: Buffer, sampleRate: number, truth: Truth): Promise<ProviderRun> {
-  const ws = new WebSocket("wss://stt-rt.soniox.com/transcribe-websocket");
+  const ws = new WebSocket("wss://stt-rt.soniox.com/transcribe-websocket", {
+    headers: { Authorization: `Bearer ${process.env.SONIOX_API_KEY}` },
+  });
   const finals: { text: string; start_ms: number; end_ms: number; speaker?: string | number; receivedAt: number }[] = [];
   let t0 = 0;
 
@@ -137,16 +140,16 @@ async function soniox(pcm: Buffer, sampleRate: number, truth: Truth): Promise<Pr
     ws.on("open", async () => {
       ws.send(
         JSON.stringify({
-          api_key: process.env.SONIOX_API_KEY,
-          model: "stt-rt-v5",
+          model: "stt-rt-v6",
           audio_format: "pcm_s16le",
           sample_rate: sampleRate,
           num_channels: 1,
           language_hints: ["pt", "en"],
           enable_language_identification: true,
           enable_speaker_diarization: true,
-          // Finalize at each pause instead of after a fixed delay; Tablemate acts on pauses anyway.
-          enable_endpoint_detection: true,
+          // Finalize at each pause instead of after a fixed delay. Much faster, at some cost in
+          // speaker accuracy; --no-endpoint measures the difference.
+          enable_endpoint_detection: !args.includes("--no-endpoint"),
           context: {
             general: [
               { key: "domain", value: "board games" },

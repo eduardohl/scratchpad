@@ -2,6 +2,7 @@
 // localStorage and replayed by the eval harness.
 
 import type { Delivery } from "./gate";
+import type { VoiceMap } from "./voices";
 import type { GameBrief, GameConfig, Intervention, Settings, TableState, Utterance } from "./types";
 
 export interface FeedItem extends Intervention {
@@ -27,6 +28,8 @@ export interface Session {
   dismissStreak: number;
   startedAt: number;
   recap?: string;
+  /** Which voice belongs to which player. Absent in sessions saved before voices existed. */
+  voices?: VoiceMap;
 }
 
 export function newSession(

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTable } from "@/hooks/useTable";
 import type { Activity, FeedItem, Session } from "@/hooks/useTable";
 import { PHASES } from "@/lib/types";
+import { voiceLabel } from "@/lib/voices";
 import type { Phase, Presence } from "@/lib/types";
 import { PlayPanel, SetupPanel, TeachPanel, WrapupPanel } from "./Panels";
 import { PRESENCE_OPTIONS } from "./StartScreen";
@@ -69,10 +70,12 @@ export function TableView({ initial, onNewGame }: { initial: Session; onNewGame:
         <aside className="side stack">
           <Companion session={session} actions={actions} />
           {speech.error && <p className="error">{speech.error}</p>}
+          {speech.notice && <p className="banner">{speech.notice}</p>}
+          {state.phase === "setup" && speech.engine === "cloud" && <RollCall session={session} listening={speech.listening} />}
           {apiError && <p className="error">{apiError}</p>}
           {!speech.supported && (
             <p className="banner">
-              This browser can't transcribe speech. Try Chrome, Edge or Safari, or type into the bar below.
+              This browser can't use the microphone. Try Chrome, Edge or Safari, or type into the bar below.
             </p>
           )}
           <SettingsCard
@@ -81,7 +84,7 @@ export function TableView({ initial, onNewGame }: { initial: Session; onNewGame:
             onPresence={(presence) => actions.setSettings({ presence })}
             onVoice={(voice) => actions.setSettings({ voice })}
           />
-          <Transcript session={session} />
+          <Transcript session={session} onAssign={actions.assignVoice} />
         </aside>
       </main>
 
@@ -92,7 +95,7 @@ export function TableView({ initial, onNewGame }: { initial: Session; onNewGame:
         supported={speech.supported}
         interim={speech.interim}
         onMic={() => (speech.listening ? speech.stop() : speech.start())}
-        onSubmit={(text) => actions.hear(text, true)}
+        onSubmit={(text) => actions.hear(text, { typed: true })}
       />
     </>
   );
@@ -249,7 +252,32 @@ function SettingsCard(props: {
   );
 }
 
-function Transcript({ session }: { session: Session }) {
+/** During setup, invite everyone to say who they are so voices get names. */
+function RollCall({ session, listening }: { session: Session; listening: boolean }) {
+  const known = new Set(Object.values(session.voices ?? {}));
+  if (session.config.players.every((p) => known.has(p))) return null;
+  const example = session.config.players.find((p) => !known.has(p));
+  return (
+    <section className="card stack" style={{ gap: 8 }}>
+      <h3>Who's who?</h3>
+      <p className="muted small">
+        {listening ? "One at a time, say " : "Turn on the mic, then one at a time say "}
+        <strong>{session.config.language === "pt-BR" ? `“Eu sou ${example}”` : `“I'm ${example}”`}</strong>.
+      </p>
+      <div className="chips">
+        {session.config.players.map((p) => (
+          <span key={p} className={`voice-chip ${known.has(p) ? "known" : ""}`}>
+            {known.has(p) ? "✓ " : ""}
+            {p}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Transcript({ session, onAssign }: { session: Session; onAssign: (voice: string, player: string | null) => void }) {
+  const voices = session.voices ?? {};
   const items = session.utterances.slice(-60);
   const start = session.utterances[0]?.at ?? session.startedAt;
   return (
@@ -264,6 +292,19 @@ function Transcript({ session }: { session: Session }) {
               <span className="t">
                 {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
               </span>
+              {u.voice && (
+                <select
+                  className="who"
+                  aria-label="Who said this"
+                  value={voices[u.voice] ?? ""}
+                  onChange={(e) => onAssign(u.voice!, e.target.value || null)}
+                >
+                  <option value="">{voiceLabel(u.voice, {})}</option>
+                  {session.config.players.map((p) => (
+                    <option key={p}>{p}</option>
+                  ))}
+                </select>
+              )}
               {u.text}
             </li>
           );

@@ -33,6 +33,12 @@ export interface Outcome {
   grade: Grade;
 }
 
+/**
+ * A heads-up can land just before the table goes wrong ("era's over: remember to clear level 1
+ * tiles"). That's as good as catching it after, provided the grader confirms it's the same fact.
+ */
+export const EARLY_SECONDS = 15;
+
 export interface ScriptScore {
   scriptId: string;
   durationSec: number;
@@ -78,8 +84,17 @@ export async function scoreScript(script: Script, sim: SimResult, grade: Grader)
     const open = expectations
       .filter((x) => !matched.has(x.id) && x.from - 1 <= t && t <= x.until)
       .sort((a, b) => (a.type === b.type ? a.from - b.from : a.type === "speak" ? -1 : 1));
-    const exp = open[0] ?? null;
-    const g = await grade({ script, expectation: exp, item: e.item });
+    let exp = open[0] ?? null;
+    let g: Grade | null = null;
+    if (!exp) {
+      const upcoming = expectations.find((x) => x.type === "speak" && !matched.has(x.id) && x.from > t && x.from - t <= EARLY_SECONDS);
+      if (upcoming) {
+        g = await grade({ script, expectation: upcoming, item: e.item });
+        if (g.conveysFact) exp = upcoming;
+        else g = { ...g, conveysFact: null };
+      }
+    }
+    g ??= await grade({ script, expectation: exp, item: e.item });
 
     let verdict: Outcome["verdict"];
     if (!exp) verdict = "unwanted";

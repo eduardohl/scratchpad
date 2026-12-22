@@ -69,10 +69,17 @@ describe("scoreScript", () => {
   });
 
   it("flags interruptions outside any window as unwanted", async () => {
-    const s = await scoreScript(script, sim([{ type: "surfaced", at: at(0.5), item: item("random") }]), trustingGrader);
+    const unrelated: Grader = async () => ({ conveysFact: false, ruleError: false, explanation: "" });
+    const s = await scoreScript(script, sim([{ type: "surfaced", at: at(0.5), item: item("random") }]), unrelated);
     expect(s.surfaced[0].verdict).toBe("unwanted");
     expect(s.required[0].caught).toBe(false);
     expect(s.required[0].reachable).toBe(false);
+  });
+
+  it("credits a correct heads-up given just before the mistake", async () => {
+    const s = await scoreScript(script, sim([{ type: "surfaced", at: at(0.5), item: item("bank is 4:1") }]), trustingGrader);
+    expect(s.surfaced[0].verdict).toBe("wanted");
+    expect(s.required[0].caught).toBe(true);
   });
 
   it("treats an on-time but off-topic message as unwanted and not caught", async () => {

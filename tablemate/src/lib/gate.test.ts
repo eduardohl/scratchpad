@@ -162,6 +162,12 @@ describe("admit", () => {
   it("demotes to a badge during the cooldown", () => {
     expect(admit(iv({}), admitCtx({ lastUnsolicitedAt: 1_000_000 - 10_000 })).delivery).toBe("badge");
   });
+  it("makes rule corrections wait less than reminders", () => {
+    const ctx = admitCtx({ lastUnsolicitedAt: 1_000_000 - 25_000 });
+    expect(admit(iv({ kind: "correction" }), ctx).delivery).toBe("card");
+    expect(admit(iv({ kind: "answer" }), ctx).delivery).toBe("card");
+    expect(admit(iv({ kind: "reminder" }), ctx).delivery).toBe("badge");
+  });
   it("lets high urgency through the cooldown", () => {
     expect(admit(iv({ urgency: "high" }), admitCtx({ lastUnsolicitedAt: 1_000_000 - 10_000 })).delivery).toBe("voice");
   });

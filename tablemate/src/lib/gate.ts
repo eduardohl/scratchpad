@@ -352,6 +352,12 @@ export interface AdmitDecision {
 
 const BASE_THRESHOLD: Record<Presence, number> = { quiet: 0.85, balanced: 0.7, guide: 0.55 };
 const COOLDOWN_MS: Record<Presence, number> = { quiet: 180_000, balanced: 60_000, guide: 20_000 };
+/**
+ * A rule being broken, or a question the table is stuck on, won't wait a minute: by then the
+ * turn is over. These only need enough space not to feel like a barrage.
+ */
+const PRESSING: ReadonlySet<Intervention["kind"]> = new Set(["correction", "answer"]);
+const PRESSING_COOLDOWN_MS = 15_000;
 const TOPIC_MEMORY_MS = 10 * 60_000;
 
 /** Which unsolicited kinds each presence level permits at all. */
@@ -394,7 +400,8 @@ export function admit(iv: Intervention, ctx: AdmitContext): AdmitDecision {
     return { delivery: "badge", why: "low urgency" };
   }
 
-  const cooling = ctx.now - ctx.lastUnsolicitedAt < COOLDOWN_MS[ctx.presence];
+  const cooldown = PRESSING.has(iv.kind) ? Math.min(PRESSING_COOLDOWN_MS, COOLDOWN_MS[ctx.presence]) : COOLDOWN_MS[ctx.presence];
+  const cooling = ctx.now - ctx.lastUnsolicitedAt < cooldown;
   if (cooling && iv.urgency !== "high") return { delivery: "badge", why: "spoke recently" };
 
   // Unsolicited speech is reserved for things that change the game's outcome.

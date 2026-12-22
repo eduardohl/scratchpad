@@ -4,6 +4,7 @@
 
 import { admit, PAUSE_MS, shouldCheck, windowTranscript } from "./gate";
 import type { AdmitDecision, CheckDecision } from "./gate";
+import { nameSpeakers } from "./voices";
 import type { FeedItem, Session } from "./session";
 import type { ListenRequest, ListenResult, Phase, TableState } from "./types";
 
@@ -47,7 +48,7 @@ export function buildListenRequest(
   reason: string,
   now: number,
 ): { request: ListenRequest; seenUpTo: number } | null {
-  const { earlier, recent } = windowTranscript(s.utterances, s.seenUpTo);
+  const { earlier, recent } = windowTranscript(nameSpeakers(s.utterances, s.voices ?? {}), s.seenUpTo);
   if (recent.length === 0) return null;
   return {
     seenUpTo: recent[recent.length - 1].at,
