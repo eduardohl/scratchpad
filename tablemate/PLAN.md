@@ -4,7 +4,7 @@
 
 | Milestone | Status |
 |---|---|
-| M0 Eval harness | **Built.** 19 scripts, simulator on the real engine, scoring, grader, free dry run. Not yet run live (needs `ANTHROPIC_API_KEY`). |
+| M0 Eval harness | **Built and run live.** Last complete results below; the newest fixes still need a complete run. |
 | M1 Speech-to-text with speaker labels | **Built.** Soniox streaming in the app with single-use browser keys, voice roll call, tap-to-fix labels, reconnect, browser fallback, screen wake lock. Tested in Chromium only; not yet on a real phone. Still open: web app manifest. |
 | M2 Rules trust | Not started |
 | M3 Phase polish | Not started |
@@ -34,6 +34,16 @@
 **Decision: Soniox**, with endpoint detection on. Its docs warn that this costs speaker accuracy; we measured no difference (83% with, 83% without) while lag drops from ~6 s to ~1.2 s. Each setup was run once per recording, so treat gaps of a few points as noise.
 
 **In the app**, with players introducing themselves first ("eu sou o Rafa"), the same recording played through a real browser gave **99.7%** of words to the right player. Caveat: synthetic voices are easier to tell apart than real friends, and nothing here tests a phone mic across a real table.
+
+**Live eval results** (36 scripts, one pass each, so expect a few points of variation; the scripts were also used for tuning):
+
+| Run | Unprompted messages that were wanted | Planted moments caught | Wrong rulings |
+|---|---|---|---|
+| Normal pace, before the loud-table fixes | 94% (33/35) | 97% (33/34) | 0 |
+| `--brisk` pace, after cards stopped waiting for silence | 86% (30/35) | 88% (30/34) | 0 |
+| Both paces, current code | **incomplete**: API credit ran out (48 of 56 finished scripts passed) | | |
+
+Known open issues: after an early heads-up it sometimes repeats the same rule when the table breaks it anyway; in the Codenames script it focuses on the spymaster talking and misses the guess limit.
 
 **Findings so far (dry run, no model calls):** the original gate only got 13 of 16 planted moments to the listener in time. Quiet rule errors without a cue phrase, and round transitions, waited for the 60 s routine sweep. Two fixes brought it to 16/16: a busy-table sweep (5+ new lines and 20 s since the last check) and round-transition cues. Game-specific watch words from the playbook should add headroom in live runs. Cost: about 3 extra checks per pass.
 

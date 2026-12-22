@@ -151,7 +151,7 @@ export function useTable(initial: Session) {
         }
         setApiError(null);
       } catch (err) {
-        text = text || "Sorry, I couldn't reach my rulebook just now.";
+        text ||= s.config.language === "pt-BR" ? "Foi mal, não consegui consultar as regras agora." : "Sorry, I couldn't reach my rulebook just now.";
         setApiError(err instanceof Error ? err.message : String(err));
       }
       if (mode === "question") {
@@ -224,7 +224,7 @@ export function useTable(initial: Session) {
   const check = useCallback(
     async (reason: string) => {
       const now = Date.now();
-      const built = buildListenRequest(sRef.current, reason, now);
+      const built = buildListenRequest(sRef.current, reason, now, queueRef.current);
       if (!built) return;
       inFlightRef.current = true;
       lastCheckAtRef.current = now;

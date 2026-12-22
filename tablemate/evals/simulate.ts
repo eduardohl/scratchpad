@@ -123,7 +123,7 @@ export async function simulate(script: Script, brief: GameBrief, listener: Liste
     if (inFlight) continue;
     const decision = nextCheck(s, clock);
     if (!decision.check) continue;
-    const built = buildListenRequest(s, decision.reason, now);
+    const built = buildListenRequest(s, decision.reason, now, queue);
     if (!built) continue;
     s = { ...s, seenUpTo: Math.max(s.seenUpTo, built.seenUpTo) };
     lastCheckAt = now;

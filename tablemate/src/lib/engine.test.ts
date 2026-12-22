@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { deliveryStep, queueIntervention } from "./engine";
+import { buildListenRequest, deliveryStep, queueIntervention } from "./engine";
+import { newSession } from "./session";
 import type { FeedItem } from "./session";
+import type { GameBrief } from "./types";
 
 const item = (delivery: FeedItem["delivery"]) => ({ delivery, at: 100_000 }) as FeedItem;
 const loud = (now: number) => ({ now, lastCheckAt: 0, lastSpeechAt: now, speaking: true });
@@ -27,5 +29,18 @@ describe("deliveryStep", () => {
   it("puts urgent ones first", () => {
     const later = { ...item("card"), at: 9, urgency: "high" } as FeedItem;
     expect(queueIntervention([{ ...item("card"), urgency: "normal" } as FeedItem], later)[0]).toBe(later);
+  });
+});
+
+describe("buildListenRequest", () => {
+  it("tells the listener what was said and what's still waiting to be said", () => {
+    const s = newSession(
+      { gameName: "Catan", players: ["Ana"], experience: "new", rulebook: { kind: "none" } },
+      {} as GameBrief,
+      { presence: "balanced", voice: false, wakeWords: [] },
+      { utterances: [{ id: "a", text: "oi", at: 5 }], feed: [{ ...item("card"), message: "first", at: 1 }] },
+    );
+    const queued = [{ ...item("card"), message: "second", at: 2 }];
+    expect(buildListenRequest(s, "test", 10, queued)?.request.said).toEqual(["first", "second"]);
   });
 });

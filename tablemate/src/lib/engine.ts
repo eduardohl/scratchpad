@@ -51,6 +51,8 @@ export function buildListenRequest(
   s: Session,
   reason: string,
   now: number,
+  /** Interventions still waiting their turn; as far as the listener is concerned, they've been said. */
+  queued: FeedItem[] = [],
 ): { request: ListenRequest; seenUpTo: number } | null {
   const { earlier, recent } = windowTranscript(nameSpeakers(s.utterances, s.voices ?? {}), s.seenUpTo);
   if (recent.length === 0) return null;
@@ -66,7 +68,7 @@ export function buildListenRequest(
       recentTopics: Object.entries(s.recentTopics)
         .filter(([, at]) => now - at < TOPIC_WINDOW_MS)
         .map(([k]) => k),
-      said: [...s.feed, ...s.tips]
+      said: [...s.feed, ...s.tips, ...queued]
         .filter((f) => f.message && now - f.at < TOPIC_WINDOW_MS)
         .sort((a, b) => a.at - b.at)
         .slice(-8)

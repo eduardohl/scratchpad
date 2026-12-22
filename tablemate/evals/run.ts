@@ -200,19 +200,28 @@ async function main() {
   const queue = scripts.flatMap((script) => Array.from({ length: repeat }, () => script));
   const events: Record<string, unknown>[] = [];
   const briefs = new Map<string, Promise<GameBrief>>(); // repeats share one playbook
+  let failure: unknown = null;
   const worker = async () => {
-    for (let script = queue.shift(); script; script = queue.shift()) {
-      if (!briefs.has(script.id)) briefs.set(script.id, briefFor(configFor(script)));
-      const sim = await simulate(script, await briefs.get(script.id)!, listener, { ...DEFAULT_SIM, speakers });
-      const score = await scoreScript(script, sim, grader);
-      printScript(score);
-      scores.push(score);
-      runScripts.push(script);
-      events.push({ script: script.id, events: sim.events });
+    for (let script = queue.shift(); script && !failure; script = queue.shift()) {
+      try {
+        if (!briefs.has(script.id)) briefs.set(script.id, briefFor(configFor(script)));
+        const sim = await simulate(script, await briefs.get(script.id)!, listener, { ...DEFAULT_SIM, speakers });
+        const score = await scoreScript(script, sim, grader);
+        printScript(score);
+        scores.push(score);
+        runScripts.push(script);
+        events.push({ script: script.id, events: sim.events });
+      } catch (err) {
+        failure ??= err; // stop starting new scripts, but keep and report what's done
+      }
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 
+  if (failure) {
+    console.log(`\nINCOMPLETE: stopped after ${scores.length} conversations: ${failure instanceof Error ? failure.message : failure}`);
+    process.exitCode = 1;
+  }
   const sum = summarize(scores, runScripts);
   printSummary(sum);
   console.log(`Actual listener cost: ${usd(costUsd(sum.usage, LISTENER_MODEL))}  (grader: ${GRADER_MODEL})`);
@@ -222,7 +231,7 @@ async function main() {
   const file = path.join(outDir, `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
   writeFileSync(
     file,
-    JSON.stringify({ options: { repeat, speakers, brisk: flag("brisk"), grade, listener: LISTENER_MODEL }, summary: sum, scores, events }, null, 2),
+    JSON.stringify({ complete: !failure, options: { repeat, speakers, brisk: flag("brisk"), grade, listener: LISTENER_MODEL }, summary: sum, scores, events }, null, 2),
   );
   console.log(`\nFull results: ${path.relative(process.cwd(), file)}`);
 }
