@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { hasAnthropicCredentials } from "../src/lib/anthropic-client";
 import { LISTENER_MODEL, listenDetailed, listenPrompt, prepareGame } from "../src/lib/claude";
 import type { GameBrief, GameConfig, ListenResult } from "../src/lib/types";
 import { claudeGrader, GRADER_MODEL } from "./grade";
@@ -181,8 +182,8 @@ async function main() {
     console.log("\nDry run only. Re-run with --yes to call Claude.");
     return;
   }
-  if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
-    throw new Error("Set ANTHROPIC_API_KEY to run live.");
+  if (!hasAnthropicCredentials()) {
+    throw new Error("Set ANTHROPIC_API_KEY (or TABLEMATE_ANTHROPIC_API_KEY in Claude Code cloud sessions) to run live.");
   }
 
   const listener: Listener = (req) => listenDetailed(req);

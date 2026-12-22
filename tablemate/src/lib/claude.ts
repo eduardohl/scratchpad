@@ -2,6 +2,7 @@
 import "server-only";
 
 import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic, hasAnthropicCredentials } from "./anthropic-client";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import {
   ASK_SYSTEM,
@@ -18,7 +19,7 @@ import type { AskRequest, GameBrief, GameConfig, ListenRequest, ListenResult, Ru
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 
-const client = new Anthropic();
+const client = createAnthropic();
 
 export const LISTENER_MODEL = process.env.TABLEMATE_LISTENER_MODEL || "claude-opus-5-5";
 const ANSWER_MODEL = process.env.TABLEMATE_ANSWER_MODEL || "claude-opus-5-5";
@@ -227,7 +228,7 @@ export function describeError(err: unknown): { status: number; message: string }
   if (err instanceof Anthropic.BadRequestError) return { status: 400, message: err.message };
   if (err instanceof Anthropic.APIError) return { status: 502, message: `Claude API error (${err.status ?? "network"}).` };
   // The SDK throws a plain Error when it can't find any credentials at all.
-  if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
+  if (!hasAnthropicCredentials()) {
     return { status: 500, message: "Claude isn't configured on the server. Set ANTHROPIC_API_KEY." };
   }
   return { status: 500, message: "Unexpected error." };

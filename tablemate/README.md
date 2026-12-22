@@ -77,7 +77,7 @@ npm run gamenight            # synthesize a noisy pt-BR game night (ElevenLabs)
 npm run bakeoff              # compare speech-to-text providers on it
 ```
 
-Keys (set as environment variables, never in code): `ANTHROPIC_API_KEY` (app and evals), `ELEVENLABS_API_KEY` (synthetic game night, and later Tablemate's voice), `ASSEMBLYAI_API_KEY` and/or `SONIOX_API_KEY` (bake-off).
+Keys (set as environment variables, never in code): `ANTHROPIC_API_KEY` (app and evals; in Claude Code cloud sessions, where that name is reserved, use `TABLEMATE_ANTHROPIC_API_KEY`), `ELEVENLABS_API_KEY` (synthetic game night, and later Tablemate's voice), `ASSEMBLYAI_API_KEY` and/or `SONIOX_API_KEY` (bake-off).
 
 The roadmap and milestone status are in [PLAN.md](PLAN.md).
 

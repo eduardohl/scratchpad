@@ -1,5 +1,6 @@
 // Claude-as-grader: is a surfaced intervention on topic, and is it correct?
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import { createAnthropic } from "../src/lib/anthropic-client";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { timeline } from "./script";
@@ -16,7 +17,7 @@ const GradeSchema = z.object({
 
 export const GRADER_MODEL = process.env.TABLEMATE_GRADER_MODEL || "claude-opus-5-5";
 
-export function claudeGrader(client = new Anthropic()): Grader {
+export function claudeGrader(client: Anthropic = createAnthropic()): Grader {
   return async ({ script, expectation, item }) => {
     const { lines } = timeline(script);
     const upTo = expectation ? expectation.line + 3 : lines.length;
