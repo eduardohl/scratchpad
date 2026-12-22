@@ -15,6 +15,16 @@ docstring in `sim/agent.py` for the exact, deliberately simple formulas).
 This is a toy model for exploring policy tradeoffs, not a validated
 psychological instrument.
 
+Known limits when reading results:
+
+- Outcomes follow from the assumed formulas and constants. The benchmark shows
+  what those assumptions imply; it is not evidence about real workplaces.
+- The benchmark agents are rule-based, not LLM-driven.
+- `openness` and `agreeableness` do not affect behavior yet.
+- Policies differ in meetings, message volume, and response expectations all
+  at once, so a gap between them can't be attributed to one of these alone.
+- Meetings only have costs; benefits such as faster decisions aren't modeled.
+
 ### Run the benchmark
 
 ```
@@ -23,8 +33,8 @@ python3 -m experiments.run_benchmark --days 20 --seeds 8
 
 This runs every preset persona (`sim/profiles.py`) against every preset
 policy (`sim/communication.py`), prints a comparison table of mean outcomes
-(focus blocks, interruptions, tasks completed, response latency, end-of-run
-stress), and writes the raw per-scenario results to `benchmark_results.csv`.
+(focus blocks, interruptions, messages handled and unanswered, response
+latency, tasks completed, end-of-run stress), and writes the raw per-scenario results to `benchmark_results.csv`.
 
 ### Run the tests
 

@@ -45,13 +45,11 @@ POLICIES = [
 ]
 
 
-def schedule_meetings(rng: random.Random, policy: CommunicationPolicy, blocks_per_day: int) -> set[int]:
-    """Return the set of block indices occupied by meetings for one day."""
-    occupied: set[int] = set()
-    for _ in range(policy.meetings_per_day):
-        start = rng.randint(0, max(0, blocks_per_day - policy.meeting_length_blocks))
-        occupied.update(range(start, start + policy.meeting_length_blocks))
-    return occupied
+def schedule_meetings(rng: random.Random, policy: CommunicationPolicy, blocks_per_day: int) -> list[int]:
+    """Return start blocks of one day's non-overlapping meetings."""
+    length = policy.meeting_length_blocks
+    slots = range(0, blocks_per_day - length + 1, length)
+    return sorted(rng.sample(slots, policy.meetings_per_day))
 
 
 def schedule_messages(rng: random.Random, policy: CommunicationPolicy, blocks_per_day: int) -> list[int]:

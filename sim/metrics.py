@@ -9,6 +9,7 @@ FIELDS = [
     "focus_blocks",
     "interruptions",
     "messages_handled",
+    "messages_unanswered",
     "avg_response_latency_blocks",
     "tasks_completed",
     "end_stress",

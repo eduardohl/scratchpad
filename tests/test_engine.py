@@ -1,9 +1,12 @@
+import random
 import unittest
 
 from sim.agent import checking_interval_blocks, context_switch_penalty_blocks
-from sim.communication import POLICIES
-from sim.engine import run_scenario
+from sim.communication import POLICIES, CommunicationPolicy, schedule_meetings
+from sim.agent import Agent
+from sim.engine import BLOCKS_PER_DAY, run_scenario
 from sim.profiles import PRESET_PROFILES
+from sim.tasks import Task
 
 
 class TestDeterminism(unittest.TestCase):
@@ -57,6 +60,40 @@ class TestScenarioSanity(unittest.TestCase):
         sync_interruptions = sum(run_scenario(profile, sync_heavy, days=10, seed=s).interruptions for s in seeds)
         async_interruptions = sum(run_scenario(profile, async_default, days=10, seed=s).interruptions for s in seeds)
         self.assertGreater(sync_interruptions, async_interruptions)
+
+    def test_every_message_is_handled_or_reported_unanswered(self):
+        for profile in PRESET_PROFILES:
+            for policy in POLICIES:
+                r = run_scenario(profile, policy, days=10, seed=3)
+                self.assertEqual(r.messages_handled + r.messages_unanswered, policy.async_messages_per_day * 10)
+
+    def test_stress_stays_in_unit_range(self):
+        for profile in PRESET_PROFILES:
+            for policy in POLICIES:
+                self.assertLessEqual(run_scenario(profile, policy, days=60, seed=1).end_stress, 1.0)
+
+    def test_meetings_do_not_overlap(self):
+        for policy in POLICIES:
+            for seed in range(20):
+                starts = schedule_meetings(random.Random(seed), policy, BLOCKS_PER_DAY)
+                self.assertEqual(len(starts), policy.meetings_per_day)
+                for a, b in zip(starts, starts[1:]):
+                    self.assertGreaterEqual(b - a, policy.meeting_length_blocks)
+
+    def test_full_penalty_is_charged_after_a_meeting(self):
+        one_meeting = CommunicationPolicy("One", 1, 2, 0)
+        for profile in PRESET_PROFILES:
+            for seed in range(20):
+                start = schedule_meetings(random.Random(seed), one_meeting, BLOCKS_PER_DAY)[0]
+                agent = Agent(profile, [Task(id=1, effort_blocks=1000)])
+                stats = agent.simulate_day(random.Random(seed), one_meeting, 0, BLOCKS_PER_DAY)
+                lost = min(context_switch_penalty_blocks(profile), BLOCKS_PER_DAY - start - 2)
+                self.assertEqual(stats.focus_blocks, BLOCKS_PER_DAY - 2 - lost)
+
+    def test_agents_never_run_out_of_work(self):
+        no_interruptions = CommunicationPolicy("Quiet", 0, 2, 0)
+        r = run_scenario(PRESET_PROFILES[0], no_interruptions, days=30, seed=1)
+        self.assertEqual(r.focus_blocks, 30 * BLOCKS_PER_DAY)
 
 
 if __name__ == "__main__":
