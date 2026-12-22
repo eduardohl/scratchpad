@@ -18,7 +18,7 @@ You can **ask it directly** any time by saying *"Tablemate, can I trade before r
 
 Most of the work is deciding *not* to talk. There are three layers:
 
-1. **Cheap local cues** (`src/lib/gate.ts`, `shouldCheck`). The browser transcribes speech continuously, and nothing goes to the model until a cue shows up. Cues include rule uncertainty ("wait, can you…", "I don't remember", "is that legal"), a phase change ("let's start", "last round"), or an occasional routine check on plain chatter. Even then it waits for a ~1.3 s pause in the conversation and never checks more often than every 6 s.
+1. **Cheap local cues** (`src/lib/gate.ts`, `shouldCheck`). Speech is transcribed continuously, and nothing goes to Claude until a cue shows up. Cues include rule uncertainty ("wait, can you…", "I don't remember", "is that legal"), a phase change ("let's start", "last round"), or an occasional routine check on plain chatter. Even then it waits for a ~1.3 s pause in the conversation and never checks more often than every 6 s.
 2. **The listener** (`/api/listen`). Claude reads the new transcript along with the playbook, the rulebook and the table state. It updates the state, then decides whether to speak, with a strong default toward silence. It stays quiet if the table is already working it out or someone has given the right answer. It returns a kind (answer, correction, reminder, phase, teach, tip), an urgency and a confidence score.
 3. **Etiquette policy** (`admit`). The app, not the model, decides how loud a suggestion gets:
    - **voice**: only for direct questions and high-urgency corrections, and only if voice is on.
@@ -43,7 +43,7 @@ The playbook also gives the gate a few **watch words**: words this particular ga
 ```
 Browser (Next.js client)                          Server (Next.js route handlers)
 ───────────────────────                           ───────────────────────────────
-Web Speech API ─► transcript ─► shouldCheck ─────► POST /api/listen   (structured: state + intervention)
+mic ─► Soniox ─► transcript ─► shouldCheck   ─────► POST /api/listen   (structured: state + intervention)
                        │                               │
              wake word │                               ▼
                        └──────────────────────────► POST /api/ask      (streamed spoken answer / recap)
@@ -58,7 +58,9 @@ localStorage: session survives refresh            Claude API (@anthropic-ai/sdk)
 - `src/lib/prompts.ts`: persona, listener, answer and recap prompts
 - `src/lib/claude.ts`: all Claude calls (server-only)
 - `src/hooks/useTable.ts`: the client orchestrator (transcript, listener loop, delivery into pauses)
-- `src/hooks/useSpeech.ts`: continuous recognition with auto-restart, TTS, chime
+- `src/hooks/useTranscriber.ts`: picks the engine: Soniox (`useCloudSpeech.ts`, knows voices apart), else the browser's own recognition (`useSpeech.ts`)
+- `src/lib/voices.ts`: matches voices to players ("eu sou o Rafa")
+- `src/app/api/stt-token`: mints the single-use key the browser streams with; audio never passes through this server
 - `src/components/`: start screen, phase panels, companion feed
 
 The models are `claude-opus-5-5` for everything by default. The listener runs at `effort: "low"` and the playbook at `medium`. Requests opt into server-side refusal fallbacks (`fallbacks: "default"`). To trade some quality for cost, point the listener at a cheaper model with `TABLEMATE_LISTENER_MODEL`.
@@ -77,17 +79,17 @@ npm run gamenight            # synthesize a noisy pt-BR game night (ElevenLabs)
 npm run bakeoff              # compare speech-to-text providers on it
 ```
 
-Keys (set as environment variables, never in code): `ANTHROPIC_API_KEY` (app and evals; in Claude Code cloud sessions, where that name is reserved, use `TABLEMATE_ANTHROPIC_API_KEY` or `CUSTOM_ANTHROPIC_API_KEY`), `ELEVENLABS_API_KEY` (synthetic game night, and later Tablemate's voice), `ASSEMBLYAI_API_KEY` and/or `SONIOX_API_KEY` (bake-off).
+Keys (set as environment variables, never in code): `SONIOX_API_KEY` (live transcription; without it the app falls back to the browser's), `ANTHROPIC_API_KEY` (app and evals; in Claude Code cloud sessions, where that name is reserved, use `TABLEMATE_ANTHROPIC_API_KEY` or `CUSTOM_ANTHROPIC_API_KEY`), `ELEVENLABS_API_KEY` (synthetic game night, and later Tablemate's voice), `ASSEMBLYAI_API_KEY` (bake-off only).
 
 The roadmap and milestone status are in [PLAN.md](PLAN.md).
 
-Use Chrome, Edge or Safari for speech recognition. The mic needs `localhost` or HTTPS. Put a phone or tablet in the middle of the table.
+The mic needs `localhost` or HTTPS. Put a phone or tablet in the middle of the table.
 
 **Cost.** Listener calls only happen on cues, and the rulebook and playbook prefix is read from cache, so a 2-hour game usually makes a few dozen to ~150 small calls. Measure with your own games.
 
 ## Known limits / next steps
 
-- **Speech recognition.** The browser's Web Speech API is free and instant, but it has no speaker labels, and it does poorly with crosstalk and noisy rooms. The next step is streaming server-side STT with diarization, so Tablemate knows *who* said what (whose turn, who is breaking a rule).
+- **Speech recognition.** Tested with synthetic voices in Chromium, not yet with real people around a phone. After a reconnect, voices are numbered afresh and players have to introduce themselves again.
 - **Hidden information.** It never reveals hidden information, but it also can't see the board. Taking a photo of the board for setup checks and scoring is a natural addition.
 - **Single device.** Each phone holds its own session. Shared multi-device state would let each player have their own view.
 - **Rulebook size.** Uploads go through the app server, so hosting body limits apply (about 4.5 MB on Vercel). Large rulebooks should upload directly to storage.

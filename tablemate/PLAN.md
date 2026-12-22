@@ -5,7 +5,7 @@
 | Milestone | Status |
 |---|---|
 | M0 Eval harness | **Built.** 19 scripts, simulator on the real engine, scoring, grader, free dry run. Not yet run live (needs `ANTHROPIC_API_KEY`). |
-| M1 Speech-to-text with speaker labels | **Bake-off done: Soniox chosen** (results below). Next: wire Soniox streaming into the app (browser → Soniox with a short-lived key minted by the server). |
+| M1 Speech-to-text with speaker labels | **Built.** Soniox streaming in the app with single-use browser keys, voice roll call, tap-to-fix labels, reconnect, browser fallback, screen wake lock. Tested in Chromium only; not yet on a real phone. Still open: web app manifest. |
 | M2 Rules trust | Not started |
 | M3 Phase polish | Not started |
 | M4 Beta guardrails + deploy | Not started |
@@ -15,23 +15,25 @@
 - The table speaks **Brazilian Portuguese mixed with English**, is loud and jokey, and has **4–8 players**.
 - Tablemate answers in pt-BR and keeps the table's English game terms.
 - The app now has a table-language setting, Portuguese cue phrases (accents ignored), and 17 pt-BR eval scripts.
-- Speech-to-text candidates are narrowed to the ones that do live Portuguese/English code-switching *and* live speaker labels: **AssemblyAI Universal-3.6 Pro** and **Soniox stt-rt-v5**.
+- Speech-to-text candidates are narrowed to the ones that do live Portuguese/English code-switching *and* live speaker labels: **AssemblyAI Universal-3.6 Pro** and **Soniox**.
   - Speechmatics' live mode doesn't code-switch.
   - ElevenLabs' live Scribe has no speaker labels.
 - **ElevenLabs** is the pick for Tablemate's voice.
 
-**Speech-to-text bake-off (synthetic pt-BR game night, 6 native Brazilian voices, 2 min, crosstalk + table noise):**
+**Speech-to-text bake-off** (synthetic pt-BR game night: 6 native Brazilian voices, 2 min, crosstalk, table noise; normal room / 2.5× noise):
 
-| | AssemblyAI U-3.6 Pro | Soniox stt-rt-v5 (endpoint detection on) |
+| | AssemblyAI U-3.6 Pro | Soniox stt-rt-v6 |
 |---|---|---|
-| Word error rate (normal / 2.5× noise) | 11.7% / 12.3% | 7.3% / 7.9%* |
-| Words given to the right speaker | 81% / 79% | 80–83% |
-| Voices separated | 5 of 6 | 6 of 6 |
+| Word error rate | 11.7% / 12.3% | 7.3% / 7.3% |
+| Words given to the right speaker | 81% / 79% | 83% / 84% |
+| Voices separated | 5 of 6 | 5 of 6 |
 | English game terms kept | 18 of 19 | 19 of 19 |
-| Lag to final words (median / p90) | 4.8 s / 8.8 s | 1.1 s / 2.6 s |
+| Lag to final words (median / p90) | 4.8 s / 8.8 s | 1.2 s / 2.5 s |
 | List price per hour | ~$0.57 | ~$0.12 |
 
-\*Noise run measured before endpoint detection was turned on. **Decision: Soniox.** It wins on accuracy, code-switching, lag and price; AssemblyAI stays as the fallback behind the `Transcriber` interface. Caveat: synthetic voices are easier to separate than real friends, so the first real game night is the real test.
+**Decision: Soniox**, with endpoint detection on. Its docs warn that this costs speaker accuracy; we measured no difference (83% with, 83% without) while lag drops from ~6 s to ~1.2 s. Each setup was run once per recording, so treat gaps of a few points as noise.
+
+**In the app**, with players introducing themselves first ("eu sou o Rafa"), the same recording played through a real browser gave **99.7%** of words to the right player. Caveat: synthetic voices are easier to tell apart than real friends, and nothing here tests a phone mic across a real table.
 
 **Findings so far (dry run, no model calls):** the original gate only got 13 of 16 planted moments to the listener in time. Quiet rule errors without a cue phrase, and round transitions, waited for the 60 s routine sweep. Two fixes brought it to 16/16: a busy-table sweep (5+ new lines and 20 s since the last check) and round-transition cues. Game-specific watch words from the playbook should add headroom in live runs. Cost: about 3 extra checks per pass.
 
