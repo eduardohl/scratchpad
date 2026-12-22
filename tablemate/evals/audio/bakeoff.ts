@@ -145,6 +145,8 @@ async function soniox(pcm: Buffer, sampleRate: number, truth: Truth): Promise<Pr
           language_hints: ["pt", "en"],
           enable_language_identification: true,
           enable_speaker_diarization: true,
+          // Finalize at each pause instead of after a fixed delay; Tablemate acts on pauses anyway.
+          enable_endpoint_detection: true,
           context: {
             general: [
               { key: "domain", value: "board games" },
