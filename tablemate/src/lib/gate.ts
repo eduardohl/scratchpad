@@ -270,6 +270,8 @@ export const PAUSE_MS = 1300;
 export const MAX_CHECK_WAIT_MS = 4_000;
 /** After someone asks a rules question, let the others answer before Tablemate considers it. */
 export const QUESTION_GRACE_MS = 3_500;
+/** ...and if someone is mid-sentence, they're probably answering: hear them out, up to this. */
+export const ANSWERING_GRACE_MS = 10_000;
 
 /** Background sweep cadence: how often to glance at ordinary chatter with no cues in it. */
 const SWEEP_MS: Record<Presence, Record<Phase, number>> = {
@@ -309,16 +311,16 @@ export interface CheckDecision {
 export function shouldCheck(ctx: CheckContext): CheckDecision {
   const { pending, now } = ctx;
   if (pending.length === 0) return { check: false, reason: "nothing new" };
+  const last = pending[pending.length - 1];
+  if (detectCues(last.text).includes("rule-question") && now - last.at < (ctx.speaking ? ANSWERING_GRACE_MS : QUESTION_GRACE_MS)) {
+    return { check: false, reason: "giving the table a chance to answer" };
+  }
   const talking = ctx.speaking || now - ctx.lastSpeechAt < PAUSE_MS;
   if (talking && now - pending[0].at < MAX_CHECK_WAIT_MS) return { check: false, reason: "table is talking" };
   if (now - ctx.lastCheckAt < MIN_CHECK_GAP_MS) return { check: false, reason: "checked moments ago" };
 
   const sinceCheck = now - ctx.lastCheckAt;
   const cues = new Set(pending.flatMap((u) => detectCues(u.text, ctx.watchWords)));
-  const last = pending[pending.length - 1];
-  if (now - last.at < QUESTION_GRACE_MS && detectCues(last.text).includes("rule-question")) {
-    return { check: false, reason: "giving the table a chance to answer" };
-  }
   if (cues.has("rule-question")) return { check: true, reason: "someone sounds unsure about a rule" };
   if (cues.has("phase-change")) return { check: true, reason: "the table may be changing phase" };
   if (pending.some((u) => u.typed)) return { check: true, reason: "a note was typed in" };
@@ -362,11 +364,11 @@ export interface AdmitDecision {
 const BASE_THRESHOLD: Record<Presence, number> = { quiet: 0.85, balanced: 0.7, guide: 0.55 };
 const COOLDOWN_MS: Record<Presence, number> = { quiet: 180_000, balanced: 60_000, guide: 20_000 };
 /**
- * A rule being broken, or a question the table is stuck on, won't wait a minute: by then the
- * turn is over. These only need enough space not to feel like a barrage.
+ * A rule being broken, or a question the table is stuck on, can't wait out a cooldown: by then
+ * the turn is over. These queue instead, spaced just enough not to feel like a barrage.
  */
 const PRESSING: ReadonlySet<Intervention["kind"]> = new Set(["correction", "answer"]);
-const PRESSING_COOLDOWN_MS = 15_000;
+export const PRESSING_GAP_MS = 10_000;
 const TOPIC_MEMORY_MS = 10 * 60_000;
 
 /** Which unsolicited kinds each presence level permits at all. */
@@ -409,8 +411,7 @@ export function admit(iv: Intervention, ctx: AdmitContext): AdmitDecision {
     return { delivery: "badge", why: "low urgency" };
   }
 
-  const cooldown = PRESSING.has(iv.kind) ? Math.min(PRESSING_COOLDOWN_MS, COOLDOWN_MS[ctx.presence]) : COOLDOWN_MS[ctx.presence];
-  const cooling = ctx.now - ctx.lastUnsolicitedAt < cooldown;
+  const cooling = !PRESSING.has(iv.kind) && ctx.now - ctx.lastUnsolicitedAt < COOLDOWN_MS[ctx.presence];
   if (cooling && iv.urgency !== "high") return { delivery: "badge", why: "spoke recently" };
 
   // Unsolicited speech is reserved for things that change the game's outcome.

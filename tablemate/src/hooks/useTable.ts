@@ -66,7 +66,7 @@ export function useTable(initial: Session) {
   const mutedRef = useRef(false);
   const inFlightRef = useRef(false);
   const lastCheckAtRef = useRef(0);
-  const pendingRef = useRef<FeedItem | null>(null);
+  const queueRef = useRef<FeedItem[]>([]);
 
   // Persist so a refresh or a locked phone doesn't lose the game.
   useEffect(() => {
@@ -202,11 +202,16 @@ export function useTable(initial: Session) {
   const applyListen = useCallback(
     (result: ListenResult) => {
       const now = Date.now();
+      // Someone asked Tablemate directly while this check was running; that answer covers it.
+      const askedMeanwhile = sRef.current.feed.some((f) => f.direct && f.at >= lastCheckAtRef.current);
+      if (askedMeanwhile && result.intervention.kind === "answer") {
+        result = { ...result, intervention: { ...result.intervention, speak: false } };
+      }
       const p = applyListenResult(sRef.current, result, now, uid());
       sRef.current = p.session;
       setSession(p.session);
       if (p.phaseChange) setPhaseNotice(p.phaseChange);
-      if (p.item) pendingRef.current = queueIntervention(pendingRef.current, p.item);
+      if (p.item) queueRef.current = queueIntervention(queueRef.current, p.item);
       setActivity({
         kind: "decided",
         text: p.decision ? `Had a thought (${p.decision.delivery}): ${p.decision.why}` : "Stayed quiet",
@@ -257,19 +262,19 @@ export function useTable(initial: Session) {
       };
 
       // Voice waits for a lull in the conversation; cards only briefly.
-      const pending = pendingRef.current;
-      switch (deliveryStep(pending, clock)) {
+      const pending = queueRef.current[0];
+      switch (deliveryStep(pending, clock, s.lastUnsolicitedAt)) {
         case "stale":
-          pendingRef.current = null;
-          update((x) => recordTip(x, pending!, now));
+          queueRef.current = queueRef.current.slice(1);
+          update((x) => recordTip(x, pending, now));
           break;
         case "deliver":
-          pendingRef.current = null;
-          surface(pending!);
+          queueRef.current = queueRef.current.slice(1);
+          surface(pending);
           break;
         case "deliver-as-card":
-          pendingRef.current = null;
-          surface({ ...pending!, delivery: "card" });
+          queueRef.current = queueRef.current.slice(1);
+          surface({ ...pending, delivery: "card" });
           break;
       }
 

@@ -115,6 +115,8 @@ export function listenPrompt(req: ListenRequest): { system: string; content: Blo
 
 PRESENCE SETTING: ${req.presence} (quiet = only high-stakes; balanced = default; guide = new players, more help welcome)
 ALREADY RAISED RECENTLY (don't repeat): ${req.recentTopics.join(", ") || "none"}
+WHAT YOU'VE ALREADY TOLD THE TABLE (don't say any of it again):
+${req.said?.map((m) => `- ${m}`).join("\n") || "- (nothing yet)"}
 WHY YOU'RE BEING CHECKED: ${req.reason}
 
 EARLIER CONVERSATION (already reviewed, for context):

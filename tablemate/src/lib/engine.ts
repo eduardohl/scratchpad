@@ -2,7 +2,7 @@
 // The React hook (useTable) and the eval harness (evals/run.ts) both drive these, so
 // what the evals measure is exactly what runs at the table.
 
-import { admit, PAUSE_MS, shouldCheck, windowTranscript } from "./gate";
+import { admit, PAUSE_MS, PRESSING_GAP_MS, shouldCheck, windowTranscript } from "./gate";
 import type { AdmitDecision, CheckDecision } from "./gate";
 import { nameSpeakers } from "./voices";
 import type { FeedItem, Session } from "./session";
@@ -66,6 +66,11 @@ export function buildListenRequest(
       recentTopics: Object.entries(s.recentTopics)
         .filter(([, at]) => now - at < TOPIC_WINDOW_MS)
         .map(([k]) => k),
+      said: [...s.feed, ...s.tips]
+        .filter((f) => f.message && now - f.at < TOPIC_WINDOW_MS)
+        .sort((a, b) => a.at - b.at)
+        .slice(-8)
+        .map((f) => f.message.slice(0, 600)),
       reason,
     },
   };
@@ -115,23 +120,29 @@ export function applyListenResult(s: Session, result: ListenResult, now: number,
   item.delivery = decision.delivery;
 
   if (decision.delivery === "badge") session = recordTip(session, item, now);
+  else if (decision.delivery !== "drop" && item.topicKey) {
+    // Queued counts as raised, so the listener doesn't bring it up again meanwhile.
+    session = { ...session, recentTopics: { ...session.recentTopics, [item.topicKey]: now } };
+  }
   return { item: decision.delivery === "drop" || decision.delivery === "badge" ? null : item, decision, phaseChange, session };
 }
 
 const RANK = { low: 0, normal: 1, high: 2 } as const;
 
-/** Only one intervention waits for a pause at a time; a more urgent one replaces it. */
-export function queueIntervention(queued: FeedItem | null, item: FeedItem): FeedItem {
-  return !queued || RANK[item.urgency] >= RANK[queued.urgency] ? item : queued;
+/** Interventions waiting their turn: most urgent first, then oldest. */
+export function queueIntervention(queue: FeedItem[], item: FeedItem): FeedItem[] {
+  return [...queue, item].sort((a, b) => RANK[b.urgency] - RANK[a.urgency] || a.at - b.at);
 }
 
 export function deliveryStep(
-  pending: FeedItem | null,
+  pending: FeedItem | undefined,
   clock: Clock,
+  lastUnsolicitedAt: number,
 ): "none" | "wait" | "deliver" | "deliver-as-card" | "stale" {
   if (!pending) return "none";
   const waited = clock.now - pending.at;
   if (waited > STALE_MS) return "stale"; // e.g. the tab was asleep
+  if (pending.urgency !== "high" && clock.now - lastUnsolicitedAt < PRESSING_GAP_MS) return "wait";
   if (!isTalking(clock)) return "deliver";
   if (pending.delivery === "voice") return waited >= VOICE_WAIT_MS ? "deliver-as-card" : "wait";
   return waited >= CARD_WAIT_MS ? "deliver" : "wait";

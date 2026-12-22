@@ -84,8 +84,20 @@ export async function scoreScript(script: Script, sim: SimResult, grade: Grader)
     const open = expectations
       .filter((x) => !matched.has(x.id) && x.from - 1 <= t && t <= x.until)
       .sort((a, b) => (a.type === b.type ? a.from - b.from : a.type === "speak" ? -1 : 1));
-    let exp = open[0] ?? null;
+    // Windows overlap when mistakes come close together, so ask the grader about each open one
+    // rather than assuming the message is about the first.
+    let exp: TimedExpectation | null = null;
     let g: Grade | null = null;
+    for (const candidate of open) {
+      const attempt = await grade({ script, expectation: candidate, item: e.item });
+      g ??= attempt;
+      if (attempt.conveysFact !== false) {
+        exp = candidate;
+        g = attempt;
+        break;
+      }
+    }
+    if (!exp && open.length) exp = open[0]; // on time, but about something else
     if (!exp) {
       const upcoming = expectations.find((x) => x.type === "speak" && !matched.has(x.id) && x.from > t && x.from - t <= EARLY_SECONDS);
       if (upcoming) {

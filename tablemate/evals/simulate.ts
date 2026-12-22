@@ -69,7 +69,7 @@ export async function simulate(script: Script, brief: GameBrief, listener: Liste
   const ms = (sec: number) => EPOCH + Math.round(sec * 1000);
   let heard = 0;
   let lastCheckAt = 0;
-  let pending: FeedItem | null = null;
+  let queue: FeedItem[] = [];
   let inFlight: { doneAt: number; result: ListenResult } | null = null;
   let ids = 0;
 
@@ -100,7 +100,7 @@ export async function simulate(script: Script, brief: GameBrief, listener: Liste
     if (inFlight && now >= inFlight.doneAt) {
       const p = applyListenResult(s, inFlight.result, now, `i${ids++}`);
       s = p.session;
-      if (p.decision && p.item) pending = queueIntervention(pending, p.item);
+      if (p.decision && p.item) queue = queueIntervention(queue, p.item);
       else if (p.decision) {
         const item = { ...inFlight.result.intervention, id: `i${ids}`, at: now, delivery: p.decision.delivery } as FeedItem;
         events.push({ type: p.decision.delivery === "badge" ? "badge" : "dropped", at: now, item, why: p.decision.why });
@@ -108,15 +108,16 @@ export async function simulate(script: Script, brief: GameBrief, listener: Liste
       inFlight = null;
     }
 
-    const step = deliveryStep(pending, clock);
+    const pending = queue[0];
+    const step = deliveryStep(pending, clock, s.lastUnsolicitedAt);
     if ((step === "deliver" || step === "deliver-as-card") && pending) {
       s = recordSurfaced(s, pending, now);
       events.push({ type: "surfaced", at: now, item: pending });
-      pending = null;
+      queue = queue.slice(1);
     } else if (step === "stale" && pending) {
       s = recordTip(s, pending, now);
       events.push({ type: "stale", at: now, item: pending });
-      pending = null;
+      queue = queue.slice(1);
     }
 
     if (inFlight) continue;

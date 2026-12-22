@@ -49,6 +49,7 @@ export const ListenRequestSchema = z.object({
   earlier: z.array(Utterance).max(60),
   recent: z.array(Utterance).min(1).max(80),
   recentTopics: z.array(z.string().max(80)).max(50),
+  said: z.array(z.string().max(600)).max(8).optional(),
   reason: z.string().max(200),
 });
 

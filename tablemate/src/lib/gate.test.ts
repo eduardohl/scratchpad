@@ -108,6 +108,11 @@ describe("shouldCheck", () => {
     const answered = [ask, u("no only once", 98_500)];
     expect(shouldCheck(checkCtx({ pending: answered, lastSpeechAt: 98_500, lastCheckAt: 80_000 })).check).toBe(true);
   });
+  it("hears someone out while they're answering", () => {
+    const pending = [u("can I do that", 93_000)];
+    expect(shouldCheck(checkCtx({ pending, lastSpeechAt: 100_000, speaking: true, lastCheckAt: 80_000 })).check).toBe(false);
+    expect(shouldCheck(checkCtx({ pending, lastSpeechAt: 96_000, speaking: false, lastCheckAt: 80_000 })).check).toBe(true);
+  });
   it("does not spam calls", () => {
     const d = shouldCheck(checkCtx({ pending: [u("can I do that", 98_000)], lastSpeechAt: 98_000, lastCheckAt: 97_000 }));
     expect(d.check).toBe(false);
@@ -170,9 +175,9 @@ describe("admit", () => {
     expect(d.delivery).toBe("drop");
   });
   it("demotes to a badge during the cooldown", () => {
-    expect(admit(iv({}), admitCtx({ lastUnsolicitedAt: 1_000_000 - 10_000 })).delivery).toBe("badge");
+    expect(admit(iv({ kind: "reminder" }), admitCtx({ lastUnsolicitedAt: 1_000_000 - 10_000 })).delivery).toBe("badge");
   });
-  it("makes rule corrections wait less than reminders", () => {
+  it("never demotes a real correction just because it spoke recently", () => {
     const ctx = admitCtx({ lastUnsolicitedAt: 1_000_000 - 25_000 });
     expect(admit(iv({ kind: "correction" }), ctx).delivery).toBe("card");
     expect(admit(iv({ kind: "answer" }), ctx).delivery).toBe("card");

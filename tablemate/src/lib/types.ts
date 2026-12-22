@@ -151,6 +151,8 @@ export interface ListenRequest {
   recent: Utterance[];
   /** Topic keys Tablemate already raised recently; don't repeat them. */
   recentTopics: string[];
+  /** What Tablemate has said lately, including answers to direct questions. */
+  said?: string[];
   /** Why the client decided to check now. */
   reason: string;
 }

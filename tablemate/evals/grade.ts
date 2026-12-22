@@ -10,7 +10,7 @@ const GradeSchema = z.object({
   conveysFact: z
     .boolean()
     .nullable()
-    .describe("Does the message convey the expected fact (same substance, any wording)? null if no expected fact was given."),
+    .describe("Does the message convey the expected fact (its main point, any wording; secondary details may be missing)? null if no expected fact was given."),
   ruleError: z.boolean().describe("Does the message state any rule of the game incorrectly?"),
   explanation: z.string().describe("One sentence."),
 });
