@@ -1,3 +1,3 @@
-# Core simulation (sim/, experiments/) uses only the Python standard library.
-# Optional: only needed for sim/llm_persona.py (LLM-generated persona reflections).
-anthropic>=0.40.0
+# The rule-based benchmark and the tests use only the Python standard library.
+# Needed for the AI team (experiments/run_team.py) and sim/llm_persona.py.
+anthropic>=2.24.0

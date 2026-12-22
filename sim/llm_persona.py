@@ -64,7 +64,9 @@ def reflect_on_result(profile: Profile, result: ScenarioResult, days: int) -> st
     client = anthropic.Anthropic()
     response = client.messages.create(
         model=MODEL,
-        max_tokens=300,
+        max_tokens=4000,
         messages=[{"role": "user", "content": prompt}],
     )
-    return response.content[0].text
+    if response.stop_reason != "end_turn":
+        raise RuntimeError(f"No usable reflection: {response.stop_reason}")
+    return next(b.text for b in response.content if b.type == "text")

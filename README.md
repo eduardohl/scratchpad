@@ -15,11 +15,11 @@ docstring in `sim/agent.py` for the exact, deliberately simple formulas).
 This is a toy model for exploring policy tradeoffs, not a validated
 psychological instrument.
 
-Known limits when reading results:
+Known limits when reading the benchmark:
 
 - Outcomes follow from the assumed formulas and constants. The benchmark shows
   what those assumptions imply; it is not evidence about real workplaces.
-- The benchmark agents are rule-based, not LLM-driven.
+- The benchmark agents are rule-based. See "Run the AI team" for Claude-driven ones.
 - `openness` and `agreeableness` do not affect behavior yet.
 - Policies differ in meetings, message volume, and response expectations all
   at once, so a gap between them can't be attributed to one of these alone.
@@ -36,6 +36,34 @@ policy (`sim/communication.py`), prints a comparison table of mean outcomes
 (focus blocks, interruptions, messages handled and unanswered, response
 latency, tasks completed, end-of-run stress), and writes the raw per-scenario results to `benchmark_results.csv`.
 
+### Run the AI team
+
+```
+pip install -r requirements.txt
+export ANTHROPIC_API_KEY=...
+python3 -m experiments.run_team --days 2 --seeds 3
+```
+
+Here Claude plays each persona. Teammates choose hour by hour what to work on,
+when to open their inbox, what to write, and what to say in meetings. Two of
+every three tasks need a number that a teammate learns at some point during the
+run, so communication costs time but also unblocks work.
+
+This makes paid API calls: the command above is about 750 calls, roughly $4-5
+at the default model's list price in December 2026. Use `--days 1 --seeds 1
+--team-size 3` for a cheap try, and `--parallel 1` if you hit rate limits. Every
+decision is saved in `runs/*.jsonl`, and per-person results in `runs/results.csv`.
+
+Limits when reading team results:
+
+- Claude's idea of a personality is not a real person. Stress and focus are what
+  the persona says, not a measurement.
+- Time costs are still assumptions: 15 minutes each for reading, for writing, and
+  for switching tasks, and one hour per meeting however little there is to say.
+- Tasks only need simple facts from each other. Work that benefits from real
+  discussion isn't modeled, which understates the value of meetings.
+- Results vary between runs, so compare several seeds.
+
 ### Run the tests
 
 ```
@@ -51,11 +79,7 @@ python3 -m unittest discover -s tests -v
 - `sim/engine.py` — runs one persona x policy scenario over N days
 - `sim/metrics.py` — aggregates and prints scenario results
 - `sim/llm_persona.py` — optional: ask Claude to write a first-person reflection from a persona, given a scenario's results (requires `ANTHROPIC_API_KEY`; not used by the core simulation)
+- `sim/team.py` — AI team: tasks, messages, meetings, and time costs
+- `sim/claude_brain.py` — asks Claude for each persona's decisions
+- `experiments/run_team.py` — CLI: run the AI team under each policy and compare
 - `experiments/run_benchmark.py` — CLI: run every persona x policy combination and compare
-
-### Extending it
-
-The engine currently simulates each agent independently — there's no
-cross-agent interaction (e.g., a manager's meeting load affecting a report's
-focus, or contagious stress). That's the natural next axis if you want to
-model team-level dynamics rather than individual outcomes.

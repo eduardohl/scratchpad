@@ -1,0 +1,100 @@
+"""Compare communication policies with a team of Claude-played personas.
+
+Makes paid API calls. Usage:
+    python -m experiments.run_team [--days 2] [--seeds 1] [--team-size 4]
+"""
+
+import argparse
+import csv
+import json
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from statistics import mean
+
+import anthropic
+
+from sim.claude_brain import DEFAULT_MODEL, ClaudeBrain
+from sim.profiles import PRESET_PROFILES
+from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, TEAM_POLICIES, TeamPolicy, TeamSim, member_metrics
+
+
+def print_table(rows: list[dict], group_by: str) -> None:
+    metrics = [k for k in rows[0] if k not in ("policy", "seed", "member", "profile")]
+    groups = list(dict.fromkeys((r["policy"], r[group_by]) for r in rows))
+    table = [["policy", group_by if group_by != "policy" else "", *metrics]]
+    for policy, group in groups:
+        subset = [r for r in rows if r["policy"] == policy and r[group_by] == group]
+        table.append([policy, group if group_by != "policy" else "", *(f"{mean(r[m] for r in subset):.2f}" for m in metrics)])
+    widths = [max(len(row[i]) for row in table) for i in range(len(table[0]))]
+    for row in table:
+        print("  ".join(cell.ljust(w) for cell, w in zip(row, widths)))
+
+
+def run_one(policy: TeamPolicy, seed: int, args: argparse.Namespace) -> tuple[list[dict], Counter]:
+    brain = ClaudeBrain(policy, args.model, args.effort)
+    with open(args.out / f"{policy.name}-seed{seed}.jsonl", "w") as transcript:
+        sim = TeamSim(
+            PRESET_PROFILES[: args.team_size], policy, brain, args.days, seed,
+            log=lambda event: transcript.write(json.dumps(event) + "\n"),
+        )
+        brain.team = sim.team
+        team = sim.run()
+    print(f"finished {policy.name}, seed {seed}", flush=True)
+    return [
+        {"policy": policy.name, "seed": seed, "member": m.name, "profile": m.profile.name, **member_metrics(m)}
+        for m in team
+    ], brain.usage
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--days", type=int, default=2)
+    parser.add_argument("--seeds", type=int, default=1, help="runs per policy, each with different tasks")
+    parser.add_argument("--first-seed", type=int, default=0)
+    parser.add_argument("--team-size", type=int, default=4, choices=range(2, len(PRESET_PROFILES) + 1))
+    parser.add_argument("--policies", nargs="+", choices=[p.name for p in TEAM_POLICIES], default=[p.name for p in TEAM_POLICIES])
+    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--effort", default="low", choices=["low", "medium", "high", "xhigh", "max"])
+    parser.add_argument("--parallel", type=int, default=3, help="runs at once; each makes up to one request per person")
+    parser.add_argument("--out", type=Path, default=Path("runs"), help="directory for transcripts and the results CSV")
+    args = parser.parse_args()
+
+    policies = [p for p in TEAM_POLICIES if p.name in args.policies]
+    calls = sum(
+        HOURS_PER_DAY + len(p.meeting_hours) * (MEETING_ROUNDS - 1) for p in policies
+    ) * args.days * args.seeds * args.team_size
+    print(f"At least {calls} API calls to {args.model}, plus one each time someone opens their inbox.\n", flush=True)
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    jobs = [(policy, seed) for policy in policies for seed in range(args.first_seed, args.first_seed + args.seeds)]
+    rows: list[dict] = []
+    usage: Counter = Counter()
+    with ThreadPoolExecutor(args.parallel) as pool:
+        futures = {pool.submit(run_one, *job, args): job for job in jobs}
+        for future in as_completed(futures):
+            policy, seed = futures[future]
+            try:
+                job_rows, job_usage = future.result()
+            except (anthropic.APIError, RuntimeError) as error:
+                print(f"FAILED {policy.name}, seed {seed}: {error}", flush=True)
+                continue
+            rows += job_rows
+            usage += job_usage
+    if not rows:
+        raise SystemExit("Every run failed.")
+    rows.sort(key=lambda r: ([p.name for p in TEAM_POLICIES].index(r["policy"]), r["seed"]))
+    with open(args.out / "results.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+
+    print("\nMean per person, by policy:\n")
+    print_table(rows, "policy")
+    print("\nBy persona:\n")
+    print_table(rows, "profile")
+    print(f"\nUsage: {dict(usage)}\nTranscripts and results.csv are in {args.out}/")
+
+
+if __name__ == "__main__":
+    main()
