@@ -7,6 +7,7 @@ npm run eval                         # free: validates scripts, counts checks, g
 npm run eval -- --yes                # live: calls Claude (needs ANTHROPIC_API_KEY); prints the estimate first
 npm run eval -- --yes --only catan   # a subset
 npm run eval -- --yes --repeat 3     # model output varies, so repeat for stable numbers
+npm run eval -- --yes --brisk        # almost no pauses between lines, like a loud table
 npm run eval -- --yes --no-speakers  # simulate browser speech recognition (no speaker labels)
 ```
 

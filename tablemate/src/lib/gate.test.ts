@@ -98,6 +98,16 @@ describe("shouldCheck", () => {
     const d = shouldCheck(checkCtx({ pending: [u("can I do that", 90_000)], lastSpeechAt: 90_000, lastCheckAt: 80_000 }));
     expect(d.check).toBe(true);
   });
+  it("looks anyway when a loud table never pauses", () => {
+    const pending = [u("I'll keep my energy", 95_000), u("ok round two", 99_800)];
+    expect(shouldCheck(checkCtx({ pending, lastSpeechAt: 99_800, speaking: true })).check).toBe(true);
+  });
+  it("lets the table answer a question first", () => {
+    const ask = u("can I do that", 98_000);
+    expect(shouldCheck(checkCtx({ pending: [ask], lastSpeechAt: 98_000, lastCheckAt: 80_000 })).check).toBe(false);
+    const answered = [ask, u("no only once", 98_500)];
+    expect(shouldCheck(checkCtx({ pending: answered, lastSpeechAt: 98_500, lastCheckAt: 80_000 })).check).toBe(true);
+  });
   it("does not spam calls", () => {
     const d = shouldCheck(checkCtx({ pending: [u("can I do that", 98_000)], lastSpeechAt: 98_000, lastCheckAt: 97_000 }));
     expect(d.check).toBe(false);

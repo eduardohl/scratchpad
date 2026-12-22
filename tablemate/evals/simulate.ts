@@ -5,7 +5,6 @@ import {
   applyListenResult,
   buildListenRequest,
   deliveryStep,
-  isTalking,
   nextCheck,
   queueIntervention,
   recordSurfaced,
@@ -110,7 +109,7 @@ export async function simulate(script: Script, brief: GameBrief, listener: Liste
     }
 
     const step = deliveryStep(pending, clock);
-    if (step === "deliver" && pending) {
+    if ((step === "deliver" || step === "deliver-as-card") && pending) {
       s = recordSurfaced(s, pending, now);
       events.push({ type: "surfaced", at: now, item: pending });
       pending = null;
@@ -120,7 +119,7 @@ export async function simulate(script: Script, brief: GameBrief, listener: Liste
       pending = null;
     }
 
-    if (inFlight || isTalking(clock)) continue;
+    if (inFlight) continue;
     const decision = nextCheck(s, clock);
     if (!decision.check) continue;
     const built = buildListenRequest(s, decision.reason, now);

@@ -264,8 +264,12 @@ export function detectCues(text: string, watchWords: string[] = []): Cue[] {
 // shouldCheck: when to spend a model call
 // ---------------------------------------------------------------------------
 
-/** How long the table must be quiet before Tablemate considers speaking or checking. */
+/** A lull: long enough to say something aloud without talking over anyone. */
 export const PAUSE_MS = 1300;
+/** Loud tables may go minutes without a lull. Past this, look at what's been said anyway. */
+export const MAX_CHECK_WAIT_MS = 4_000;
+/** After someone asks a rules question, let the others answer before Tablemate considers it. */
+export const QUESTION_GRACE_MS = 3_500;
 
 /** Background sweep cadence: how often to glance at ordinary chatter with no cues in it. */
 const SWEEP_MS: Record<Presence, Record<Phase, number>> = {
@@ -305,11 +309,16 @@ export interface CheckDecision {
 export function shouldCheck(ctx: CheckContext): CheckDecision {
   const { pending, now } = ctx;
   if (pending.length === 0) return { check: false, reason: "nothing new" };
-  if (ctx.speaking || now - ctx.lastSpeechAt < PAUSE_MS) return { check: false, reason: "table is talking" };
+  const talking = ctx.speaking || now - ctx.lastSpeechAt < PAUSE_MS;
+  if (talking && now - pending[0].at < MAX_CHECK_WAIT_MS) return { check: false, reason: "table is talking" };
   if (now - ctx.lastCheckAt < MIN_CHECK_GAP_MS) return { check: false, reason: "checked moments ago" };
 
   const sinceCheck = now - ctx.lastCheckAt;
   const cues = new Set(pending.flatMap((u) => detectCues(u.text, ctx.watchWords)));
+  const last = pending[pending.length - 1];
+  if (now - last.at < QUESTION_GRACE_MS && detectCues(last.text).includes("rule-question")) {
+    return { check: false, reason: "giving the table a chance to answer" };
+  }
   if (cues.has("rule-question")) return { check: true, reason: "someone sounds unsure about a rule" };
   if (cues.has("phase-change")) return { check: true, reason: "the table may be changing phase" };
   if (pending.some((u) => u.typed)) return { check: true, reason: "a note was typed in" };

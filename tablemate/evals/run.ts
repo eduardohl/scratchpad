@@ -4,6 +4,7 @@
 // Options:
 //   --only catan,azul                 run scripts whose id contains any of these
 //   --repeat 3                        run each script N times (model output varies)
+//   --brisk                           rapid-fire talk with almost no pauses, like a loud table
 //   --no-speakers                     hide speaker names, as with browser speech recognition
 //   --no-grade                        skip the Claude grader (time-matching only)
 //   --refresh-briefs                  regenerate cached game playbooks
@@ -15,7 +16,7 @@ import { hasAnthropicCredentials } from "../src/lib/anthropic-client";
 import { LISTENER_MODEL, listenDetailed, listenPrompt, prepareGame } from "../src/lib/claude";
 import type { GameBrief, GameConfig, ListenResult } from "../src/lib/types";
 import { claudeGrader, GRADER_MODEL } from "./grade";
-import { loadScripts } from "./script";
+import { BRISK_PAUSE, loadScripts } from "./script";
 import type { Script } from "./script";
 import { costUsd, scoreScript, summarize, trustingGrader } from "./score";
 import type { ScriptScore, Summary } from "./score";
@@ -153,7 +154,9 @@ function printScript(s: ScriptScore) {
 // ---- main ------------------------------------------------------------------------
 
 async function main() {
-  const scripts = loadScripts(path.join(ROOT, "scripts"), only);
+  const scripts = loadScripts(path.join(ROOT, "scripts"), only).map((s) =>
+    flag("brisk") ? { ...s, defaultPause: BRISK_PAUSE } : s,
+  );
   if (scripts.length === 0) throw new Error("No scripts matched.");
   console.log(`${live ? "LIVE" : "DRY"} run: ${scripts.length} scripts × ${repeat}, speakers ${speakers ? "on" : "off"}, listener ${LISTENER_MODEL}`);
 
@@ -219,7 +222,7 @@ async function main() {
   const file = path.join(outDir, `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
   writeFileSync(
     file,
-    JSON.stringify({ options: { repeat, speakers, grade, listener: LISTENER_MODEL }, summary: sum, scores, events }, null, 2),
+    JSON.stringify({ options: { repeat, speakers, brisk: flag("brisk"), grade, listener: LISTENER_MODEL }, summary: sum, scores, events }, null, 2),
   );
   console.log(`\nFull results: ${path.relative(process.cwd(), file)}`);
 }

@@ -9,7 +9,6 @@ import {
   applyListenResult,
   buildListenRequest,
   deliveryStep,
-  isTalking,
   nextCheck,
   queueIntervention,
   recordSurfaced,
@@ -257,7 +256,7 @@ export function useTable(initial: Session) {
         speaking: interimRef.current !== "" || mutedRef.current,
       };
 
-      // Deliver a queued intervention only into a lull in the conversation.
+      // Voice waits for a lull in the conversation; cards only briefly.
       const pending = pendingRef.current;
       switch (deliveryStep(pending, clock)) {
         case "stale":
@@ -268,9 +267,13 @@ export function useTable(initial: Session) {
           pendingRef.current = null;
           surface(pending!);
           break;
+        case "deliver-as-card":
+          pendingRef.current = null;
+          surface({ ...pending!, delivery: "card" });
+          break;
       }
 
-      if (inFlightRef.current || isTalking(clock)) return;
+      if (inFlightRef.current) return;
       const decision = nextCheck(s, clock);
       if (decision.check) void check(decision.reason);
     }, 500);

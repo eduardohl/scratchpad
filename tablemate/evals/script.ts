@@ -48,6 +48,8 @@ export const ScriptSchema = z.object({
   rulebook: z.string().optional(),
   /** Vocabulary worth checking in transcripts (e.g. English game terms in a pt-BR game). */
   terms: z.array(z.string()).optional(),
+  /** Silence between lines when a line doesn't set its own `pause`. */
+  defaultPause: z.number().nonnegative().optional(),
   lines: z.array(Line).min(1),
 });
 export type Script = z.infer<typeof ScriptSchema>;
@@ -70,6 +72,8 @@ export interface TimedExpectation extends z.infer<typeof Expectation> {
 }
 
 export const DEFAULT_PAUSE = 1.5;
+/** The gap between turns at a loud table (median of the synthetic game night). */
+export const BRISK_PAUSE = 0.45;
 export const DEFAULT_WINDOW = 45;
 const SECONDS_PER_WORD = 0.33;
 
@@ -79,7 +83,7 @@ export function timeline(script: Script): { lines: TimedLine[]; expectations: Ti
   const lines: TimedLine[] = [];
   const expectations: TimedExpectation[] = [];
   script.lines.forEach((l, index) => {
-    const start = index === 0 ? 0.5 : l.overlap ? Math.max(0, t - l.overlap) : t + (l.pause ?? DEFAULT_PAUSE);
+    const start = index === 0 ? 0.5 : l.overlap ? Math.max(0, t - l.overlap) : t + (l.pause ?? script.defaultPause ?? DEFAULT_PAUSE);
     const words = l.say.trim().split(/\s+/).length;
     const end = start + Math.max(0.8, words * SECONDS_PER_WORD);
     lines.push({ index, who: l.who, text: l.say, start, end });

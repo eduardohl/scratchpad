@@ -10,6 +10,10 @@ import type { ListenRequest, ListenResult, Phase, TableState } from "./types";
 
 /** If the moment passes before the table pauses, demote the intervention to a quiet tip. */
 export const STALE_MS = 30_000;
+/** A card is silent, so it only holds back briefly to avoid popping up mid-sentence. */
+export const CARD_WAIT_MS = 2_000;
+/** Speaking aloud waits longer for a lull; after this it becomes a card rather than going stale. */
+export const VOICE_WAIT_MS = 8_000;
 /** How long a raised topic is remembered for de-duplication. */
 export const TOPIC_WINDOW_MS = 10 * 60_000;
 
@@ -121,10 +125,16 @@ export function queueIntervention(queued: FeedItem | null, item: FeedItem): Feed
   return !queued || RANK[item.urgency] >= RANK[queued.urgency] ? item : queued;
 }
 
-export function deliveryStep(pending: FeedItem | null, clock: Clock): "none" | "wait" | "deliver" | "stale" {
+export function deliveryStep(
+  pending: FeedItem | null,
+  clock: Clock,
+): "none" | "wait" | "deliver" | "deliver-as-card" | "stale" {
   if (!pending) return "none";
-  if (clock.now - pending.at > STALE_MS) return "stale";
-  return isTalking(clock) ? "wait" : "deliver";
+  const waited = clock.now - pending.at;
+  if (waited > STALE_MS) return "stale"; // e.g. the tab was asleep
+  if (!isTalking(clock)) return "deliver";
+  if (pending.delivery === "voice") return waited >= VOICE_WAIT_MS ? "deliver-as-card" : "wait";
+  return waited >= CARD_WAIT_MS ? "deliver" : "wait";
 }
 
 export function recordSurfaced(s: Session, item: FeedItem, now: number): Session {
