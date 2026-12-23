@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { uploadRulebook } from "@/lib/claude";
+import { checkAccess } from "../guard";
 import { errorResponse } from "../http";
 
 export const maxDuration = 60;
@@ -7,6 +8,8 @@ export const maxDuration = 60;
 const MAX_BYTES = 30 * 1024 * 1024;
 
 export async function POST(req: Request) {
+  const refused = checkAccess(req);
+  if (refused) return refused;
   let file: FormDataEntryValue | null;
   try {
     file = (await req.formData()).get("file");

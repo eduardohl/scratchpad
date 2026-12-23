@@ -15,7 +15,7 @@ import { detectWake } from "../src/lib/gate";
 import { newSession } from "../src/lib/session";
 import type { FeedItem, Session } from "../src/lib/session";
 import type { GameBrief, ListenRequest, ListenResult, RulebookRef } from "../src/lib/types";
-import type { CallUsage } from "../src/lib/claude";
+import type { CallUsage } from "../src/lib/pricing";
 import { timeline } from "./script";
 import type { Script } from "./script";
 

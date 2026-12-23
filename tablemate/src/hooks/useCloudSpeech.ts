@@ -4,6 +4,7 @@
 // the browser to Soniox, opened with a short-lived key from /api/stt-token.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, post } from "@/lib/api";
 import { SegmentAssembler, SONIOX_URL, sonioxConfig } from "@/lib/soniox";
 import type { Segment, SonioxMessage } from "@/lib/soniox";
 import type { Session } from "@/lib/session";
@@ -111,15 +112,15 @@ export function useCloudSpeech({ onSegment, onUnavailable, sessionRef, mutedRef 
 
     let apiKey: string;
     try {
-      const res = await fetch("/api/stt-token", { method: "POST" });
-      if (res.status === 501) {
+      apiKey = ((await (await post("/api/stt-token", {})).json()) as { apiKey: string }).apiKey;
+    } catch (err) {
+      if (err instanceof ApiError && err.failure === "access") return stop(); // the code screen takes over
+      // Not configured, or out of streams for today: retrying won't help.
+      if (err instanceof ApiError && (err.status === 501 || err.status === 402)) {
         stop();
-        callbacks.current.onUnavailable("not configured");
+        callbacks.current.onUnavailable(err.message);
         return;
       }
-      if (!res.ok) throw new Error(`token ${res.status}`);
-      apiKey = ((await res.json()) as { apiKey: string }).apiKey;
-    } catch (err) {
       return fail(err instanceof Error ? err.message : String(err));
     }
     if (!wantRef.current || !micRef.current) return;

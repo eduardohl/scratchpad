@@ -13,12 +13,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { hasAnthropicCredentials } from "../src/lib/anthropic-client";
-import { LISTENER_MODEL, listenDetailed, listenPrompt, prepareGame } from "../src/lib/claude";
+import { LISTENER_MODEL, listen, listenPrompt, prepareGame } from "../src/lib/claude";
 import type { GameBrief, GameConfig, ListenResult } from "../src/lib/types";
 import { claudeGrader, GRADER_MODEL } from "./grade";
 import { BRISK_PAUSE, loadScripts } from "./script";
 import type { Script } from "./script";
-import { costUsd, scoreScript, summarize, trustingGrader } from "./score";
+import { costUsd } from "../src/lib/pricing";
+import { scoreScript, summarize, trustingGrader } from "./score";
 import type { ScriptScore, Summary } from "./score";
 import { DEFAULT_SIM, simulate } from "./simulate";
 import type { Listener } from "./simulate";
@@ -69,7 +70,7 @@ function cachedBrief(config: GameConfig): GameBrief | null {
 async function briefFor(config: GameConfig): Promise<GameBrief> {
   const cached = cachedBrief(config);
   if (cached) return cached;
-  const brief = await prepareGame(config);
+  const { result: brief } = await prepareGame(config);
   mkdirSync(BRIEF_DIR, { recursive: true });
   writeFileSync(briefPath(config), JSON.stringify(brief, null, 2));
   return brief;
@@ -192,7 +193,7 @@ async function main() {
     throw new Error("Set ANTHROPIC_API_KEY (or TABLEMATE_ANTHROPIC_API_KEY in Claude Code cloud sessions) to run live.");
   }
 
-  const listener: Listener = (req) => listenDetailed(req);
+  const listener: Listener = (req) => listen(req);
   const grader = grade ? claudeGrader() : trustingGrader;
   const scores: ScriptScore[] = [];
   const runScripts: Script[] = [];

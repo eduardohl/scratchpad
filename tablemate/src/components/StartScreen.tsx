@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { newSession } from "@/hooks/useTable";
 import type { Session } from "@/hooks/useTable";
+import { post } from "@/lib/api";
 import type { Experience, GameBrief, GameConfig, Presence, RulebookRef, TableLanguage } from "@/lib/types";
 
 export const DEFAULT_WAKE_WORDS = ["tablemate", "table mate", "hey table"];
@@ -55,9 +56,7 @@ export function StartScreen({ onReady }: { onReady: (s: Session) => void }) {
         setBusy("Uploading the rulebook…");
         const form = new FormData();
         form.append("file", pdf);
-        const res = await fetch("/api/rulebook", { method: "POST", body: form });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error ?? "Upload failed");
+        const body = await (await post("/api/rulebook", form)).json();
         rulebook = { kind: "file", fileId: body.fileId, name: body.name };
       } else if (rulesMode === "text" && rulesText.trim()) {
         rulebook = { kind: "text", text: rulesText.trim(), name: `${gameName} rules` };
@@ -65,13 +64,7 @@ export function StartScreen({ onReady }: { onReady: (s: Session) => void }) {
 
       const config: GameConfig = { gameName: gameName.trim(), players: roster, experience, rulebook, language };
       setBusy(rulebook.kind === "none" ? "Recalling the rules…" : "Reading the rulebook…");
-      const res = await fetch("/api/prepare", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(config),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Couldn't prepare the game");
+      const body = await (await post("/api/prepare", config)).json();
       onReady(newSession(config, body.brief as GameBrief, { presence, voice, wakeWords: DEFAULT_WAKE_WORDS }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

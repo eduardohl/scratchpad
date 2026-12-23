@@ -244,3 +244,6 @@ details.transcript li.addr { color: var(--felt); }
 .voice-chip { background: var(--surface-2); color: var(--ink-soft); border-radius: 999px; padding: 4px 12px; font-size: 0.9rem; }
 .voice-chip.known { background: var(--felt-soft); color: var(--felt); }
 select.who { width: auto; display: inline-block; padding: 0 2px; margin-right: 6px; border: 0; background: transparent; color: var(--felt); font-size: inherit; font-weight: 600; }
+
+.gate { max-width: 420px; padding-top: 18vh; display: flex; flex-direction: column; gap: 16px; }
+.gate h1 { text-align: center; font-size: 2.2rem; }

@@ -4,6 +4,7 @@
 // sensible moments, and decides when (and how loudly) Tablemate surfaces anything.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, post } from "@/lib/api";
 import { detectWake } from "@/lib/gate";
 import {
   applyListenResult,
@@ -60,6 +61,10 @@ export function useTable(initial: Session) {
   const [activity, setActivity] = useState<Activity>({ kind: "idle" });
   const [phaseNotice, setPhaseNotice] = useState<{ from: Phase; to: Phase } | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+
+  /** A spending cap was reached: stop chiming in. Reloading the page tries again. */
+  const [limit, setLimit] = useState<"game-limit" | "day-limit" | null>(null);
+  const limitRef = useRef(false);
 
   const sRef = useRef(session);
   sRef.current = session;
@@ -127,19 +132,19 @@ export function useTable(initial: Session) {
 
       let text = "";
       try {
-        const res = await fetch("/api/ask", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
+        const res = await post(
+          "/api/ask",
+          {
             config: s.config,
             brief: s.brief,
             state: s.state,
             mode,
             question: question || "Someone called your name. Briefly ask what they need, or answer if the recent conversation makes it obvious.",
             recent: nameSpeakers(s.utterances.slice(-25), s.voices ?? {}),
-          }),
-        });
-        if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? "Request failed");
+          },
+          s.startedAt,
+        );
+        if (!res.body) throw new Error("No answer came back.");
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         for (;;) {
@@ -231,17 +236,16 @@ export function useTable(initial: Session) {
       update((x) => ({ ...x, seenUpTo: Math.max(x.seenUpTo, built.seenUpTo) }));
       setActivity({ kind: "checking", reason });
       try {
-        const res = await fetch("/api/listen", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(built.request),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error ?? "Listen failed");
-        applyListen(body as ListenResult);
+        const res = await post("/api/listen", built.request, sRef.current.startedAt);
+        applyListen((await res.json()) as ListenResult);
         setApiError(null);
       } catch (err) {
-        setApiError(err instanceof Error ? err.message : String(err));
+        if (err instanceof ApiError && (err.failure === "game-limit" || err.failure === "day-limit")) {
+          limitRef.current = true;
+          setLimit(err.failure);
+        } else {
+          setApiError(err instanceof Error ? err.message : String(err));
+        }
         setActivity({ kind: "idle" });
       } finally {
         inFlightRef.current = false;
@@ -278,7 +282,7 @@ export function useTable(initial: Session) {
           break;
       }
 
-      if (inFlightRef.current) return;
+      if (inFlightRef.current || limitRef.current) return;
       const decision = nextCheck(s, clock);
       if (decision.check) void check(decision.reason);
     }, 500);
@@ -343,5 +347,5 @@ export function useTable(initial: Session) {
     readAloud: (text: string) => void say(text),
   };
 
-  return { session, activity, phaseNotice, apiError, speech, actions };
+  return { session, activity, phaseNotice, apiError, limit, speech, actions };
 }

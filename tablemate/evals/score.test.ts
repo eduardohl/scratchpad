@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { costUsd } from "../src/lib/pricing";
 import type { FeedItem } from "../src/lib/session";
 import type { Script } from "./script";
 import { timeline } from "./script";
-import { costUsd, scoreScript, summarize, trustingGrader } from "./score";
+import { scoreScript, summarize, trustingGrader } from "./score";
 import type { Grader } from "./score";
 import type { SimEvent, SimResult } from "./simulate";
 

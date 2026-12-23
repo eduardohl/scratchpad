@@ -85,7 +85,16 @@ The roadmap and milestone status are in [PLAN.md](PLAN.md).
 
 The mic needs `localhost` or HTTPS. Put a phone or tablet in the middle of the table.
 
-**Cost.** Listener calls only happen on cues, and the rulebook and playbook prefix is read from cache, so a 2-hour game usually makes a few dozen to ~150 small calls. Measure with your own games.
+**Cost.** In testing, each listener check cost about $0.007 once the playbook was cached, and dense talk triggered around 300 checks an hour: roughly $2 per hour of lively play. A full game may differ; the counters record the real figure.
+
+## Putting it online
+
+Every API route requires the access code (`TABLEMATE_ACCESS_CODE`), and every Claude call passes the spending caps first (`src/app/api/guard.ts`). See `.env.example` for the settings. It fails closed: without a code, or on Vercel without a database, it refuses to run.
+
+- Each call sets aside an estimate and then records its real cost, so simultaneous requests can't slip past a cap. A cap can still be overshot slightly when a call costs more than its estimate, mostly with very long rulebooks.
+- The per-game limit trusts the game id the browser sends. It stops a runaway game, not a determined friend; the daily limit is the real ceiling.
+- Transcription is limited by streams per day, not dollars. Keep autopay off at Soniox, and set a monthly limit in the Anthropic Console, as the final backstop.
+- `TEST_DATABASE_URL=postgres://… npm test` also runs the counter tests against a real database.
 
 ## Known limits / next steps
 
@@ -93,4 +102,4 @@ The mic needs `localhost` or HTTPS. Put a phone or tablet in the middle of the t
 - **Hidden information.** It never reveals hidden information, but it also can't see the board. Taking a photo of the board for setup checks and scoring is a natural addition.
 - **Single device.** Each phone holds its own session. Shared multi-device state would let each player have their own view.
 - **Rulebook size.** Uploads go through the app server, so hosting body limits apply (about 4.5 MB on Vercel). Large rulebooks should upload directly to storage.
-- **No auth or rate limiting.** Anyone who can reach the deployment can spend your API key. Add both before sharing it publicly.
+- **Shared code, not accounts.** Everyone uses the same access code, and the spending limits are shared too.

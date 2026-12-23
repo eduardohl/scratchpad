@@ -15,7 +15,25 @@ import {
   transcriptText,
 } from "./prompts";
 import { GameBriefSchema, ListenResultSchema } from "./schemas";
+import type { CallUsage } from "./pricing";
 import type { AskRequest, GameBrief, GameConfig, ListenRequest, ListenResult, RulebookRef } from "./types";
+
+/** A call's result with what it used, so callers can account for its cost. */
+export interface Metered<T> {
+  result: T;
+  usage: CallUsage;
+  /** The model that answered, which differs from the one requested after a fallback. */
+  model: string;
+}
+
+function usageOf(u: Anthropic.Beta.BetaUsage): CallUsage {
+  return {
+    input: u.input_tokens,
+    cacheRead: u.cache_read_input_tokens ?? 0,
+    cacheWrite: u.cache_creation_input_tokens ?? 0,
+    output: u.output_tokens,
+  };
+}
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 
@@ -57,9 +75,16 @@ function tableContext(config: GameConfig, brief: GameBrief): Block[] {
   return blocks;
 }
 
-export class DeclinedError extends Error {}
+export class DeclinedError extends Error {
+  constructor(
+    message: string,
+    readonly metered: Omit<Metered<unknown>, "result">,
+  ) {
+    super(message);
+  }
+}
 
-export async function prepareGame(config: GameConfig): Promise<GameBrief> {
+export async function prepareGame(config: GameConfig): Promise<Metered<GameBrief>> {
   const content: Block[] = [];
   const rb = rulebookBlock(config.rulebook);
   if (rb) content.push(rb);
@@ -83,9 +108,9 @@ ${rb ? "The rulebook is attached above; follow it." : "No rulebook provided; rel
     messages: [{ role: "user", content }],
   });
   if (res.stop_reason === "refusal" || !res.parsed_output) {
-    throw new DeclinedError("Couldn't prepare a playbook for that game.");
+    throw new DeclinedError("Couldn't prepare a playbook for that game.", { usage: usageOf(res.usage), model: res.model });
   }
-  return res.parsed_output;
+  return { result: res.parsed_output, usage: usageOf(res.usage), model: res.model };
 }
 
 const SILENT: ListenResult["intervention"] = {
@@ -96,17 +121,6 @@ const SILENT: ListenResult["intervention"] = {
   message: "",
   topicKey: "",
 };
-
-export interface CallUsage {
-  input: number;
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
-
-export async function listen(req: ListenRequest): Promise<ListenResult> {
-  return (await listenDetailed(req)).result;
-}
 
 /** The listener's prompt: stable cached prefix (rulebook + playbook), then this moment's state and transcript. */
 export function listenPrompt(req: ListenRequest): { system: string; content: Block[] } {
@@ -127,8 +141,7 @@ ${transcriptText(req.recent, start)}`;
   return { system: LISTEN_SYSTEM, content: [...tableContext(req.config, req.brief), { type: "text", text: volatile }] };
 }
 
-/** Same as listen(), plus token usage, which the eval harness uses to measure cost. */
-export async function listenDetailed(req: ListenRequest): Promise<{ result: ListenResult; usage: CallUsage }> {
+export async function listen(req: ListenRequest): Promise<Metered<ListenResult>> {
   const prompt = listenPrompt(req);
   const res = await client.beta.messages.parse({
     ...RESILIENCE,
@@ -139,12 +152,7 @@ export async function listenDetailed(req: ListenRequest): Promise<{ result: List
     messages: [{ role: "user", content: prompt.content }],
   });
 
-  const usage: CallUsage = {
-    input: res.usage.input_tokens,
-    cacheRead: res.usage.cache_read_input_tokens ?? 0,
-    cacheWrite: res.usage.cache_creation_input_tokens ?? 0,
-    output: res.usage.output_tokens,
-  };
+  const metered = { usage: usageOf(res.usage), model: res.model };
   const out = res.stop_reason === "refusal" ? null : res.parsed_output;
   if (!out) {
     return {
@@ -152,12 +160,12 @@ export async function listenDetailed(req: ListenRequest): Promise<{ result: List
         state: { phase: null, round: null, activePlayer: null, completedSetupStepIds: [], logEntries: [] },
         intervention: SILENT,
       },
-      usage,
+      ...metered,
     };
   }
   out.intervention.confidence = Math.min(1, Math.max(0, out.intervention.confidence));
   if (!out.intervention.speak) out.intervention = { ...SILENT };
-  return { result: out, usage };
+  return { result: out, ...metered };
 }
 
 /**
@@ -165,7 +173,11 @@ export async function listenDetailed(req: ListenRequest): Promise<{ result: List
  * Waits for the first event before returning, so auth/validation errors become a proper
  * HTTP error instead of a stream that dies halfway.
  */
-export async function ask(req: AskRequest): Promise<ReadableStream<Uint8Array>> {
+export async function ask(
+  req: AskRequest,
+  /** Called once the full answer is in, before the stream closes. Not called if it's cut short. */
+  onUsage: (usage: CallUsage, model: string) => Promise<void>,
+): Promise<ReadableStream<Uint8Array>> {
   const start = req.recent[0]?.at ?? Date.now();
   const recap = req.mode === "recap";
   const scores = Object.entries(req.state.scores)
@@ -201,6 +213,7 @@ ${recap ? "Write the recap now." : `QUESTION: ${req.question}\n\nLatency-sensiti
         if (!first.done) emit(first.value, controller);
         for (let next = await events.next(); !next.done; next = await events.next()) emit(next.value, controller);
         const final = await stream.finalMessage();
+        await onUsage(usageOf(final.usage), final.model);
         if (final.stop_reason === "refusal") {
           controller.enqueue(encoder.encode("\n\nSorry, I can't help with that one."));
         }
@@ -227,6 +240,10 @@ export function describeError(err: unknown): { status: number; message: string }
     return { status: 500, message: "Server is missing a valid ANTHROPIC_API_KEY." };
   }
   if (err instanceof Anthropic.RateLimitError) return { status: 429, message: "Busy right now, try again in a moment." };
+  // The API has no distinct type for this one, and it's the failure an owner most needs to recognize.
+  if (err instanceof Anthropic.APIError && /credit balance is too low/i.test(err.message)) {
+    return { status: 503, message: "Tablemate's Claude account is out of credit." };
+  }
   if (err instanceof Anthropic.BadRequestError) return { status: 400, message: err.message };
   if (err instanceof Anthropic.APIError) return { status: 502, message: `Claude API error (${err.status ?? "network"}).` };
   // The SDK throws a plain Error when it can't find any credentials at all.

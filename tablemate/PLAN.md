@@ -8,7 +8,7 @@
 | M1 Speech-to-text with speaker labels | **Built.** Soniox streaming in the app with single-use browser keys, voice roll call, tap-to-fix labels, reconnect, browser fallback, screen wake lock. Tested in Chromium only; not yet on a real phone. Still open: web app manifest. |
 | M2 Rules trust | Not started |
 | M3 Phase polish | Not started |
-| M4 Beta guardrails + deploy | Not started |
+| M4 Beta guardrails + deploy | **Access code and spending caps built** (per game and per day, tested against Postgres). Still open: deploy, rulebook uploads over ~4.5 MB on Vercel, the "we're listening" screen. |
 | M5 Playtest + tune | Not started |
 
 **Decisions since the plan:**
