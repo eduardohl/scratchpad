@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable, Protocol
 
+from sim.decisions import OPEN_HOURS, Decision, build_decisions
 from sim.profiles import Profile
 
 HOURS_PER_DAY = 8
@@ -128,6 +129,16 @@ def decision_schema(member: Member, team: list[Member]) -> dict:
                 "additionalProperties": False,
             },
         },
+        "votes": {
+            "type": "array",
+            "description": "Votes to cast or change in open joint decisions. Takes no time.",
+            "items": {
+                "type": "object",
+                "properties": {"decision_id": {"type": "string"}, "option": {"type": "string"}},
+                "required": ["decision_id", "option"],
+                "additionalProperties": False,
+            },
+        },
         "messages": {
             "type": "array",
             "items": {
@@ -159,7 +170,7 @@ def _level(x: float) -> str:
     return "very high"
 
 
-def persona_prompt(member: Member, team: list[Member], policy: TeamPolicy) -> str:
+def persona_prompt(member: Member, team: list[Member], policy: TeamPolicy, decisions: list[Decision]) -> str:
     p = member.profile
     traits = "\n".join(
         f"- {t}: {_level(getattr(p, t))}"
@@ -167,6 +178,13 @@ def persona_prompt(member: Member, team: list[Member], policy: TeamPolicy) -> st
     )
     others = ", ".join(m.name for m in team if m is not member)
     tasks = ", ".join(t.id for t in member.tasks)
+    joint = f"""
+
+Now and then the team also has to choose between options together, within {OPEN_HOURS} hours. Everyone hears \
+some points about the options, and others may have heard different ones than you. Every point counts \
+equally, so the best choice is the option with the most advantages minus disadvantages. Each of you votes, \
+and can change the vote until it closes. An option needs votes from more than half of the team; otherwise \
+nothing is decided.""" if decisions else ""
     return f"""\
 You are {member.name}, {"a manager who also does hands-on work" if p.role == "manager" else "a team member"} \
 in an office team with {others}. Play this person as they would really behave, weaknesses included, \
@@ -181,7 +199,8 @@ different task or resuming after a meeting each take about 15 minutes of the hou
 
 Your tasks, in no particular order: {tasks}. Some turn out to need a number that a teammate is responsible \
 for; you find out which once you have started the task. You can keep working without the number, but the \
-task is only finished once the work is done and you have entered the right number. In the same way, you will learn numbers over time that a teammate may need."""
+task is only finished once the work is done and you have entered the right number. In the same way, you will learn numbers \
+over time that a teammate may need.{joint}"""
 
 
 def build_team(profiles: list[Profile], days: int, rng: random.Random) -> list[Member]:
@@ -212,6 +231,10 @@ def _clock(hour: int) -> str:
     return f"Day {hour // HOURS_PER_DAY + 1}, {FIRST_HOUR + hour % HOURS_PER_DAY}:00"
 
 
+def _closing_time(decision: Decision) -> str:
+    return f"{FIRST_HOUR + (decision.closes_at - 1) % HOURS_PER_DAY + 1}:00"
+
+
 def _task_status(task: TeamTask) -> str:
     if task.done:
         return f"{task.id}: finished"
@@ -231,9 +254,14 @@ class TeamSim:
         brain: Brain,
         days: int,
         seed: int,
+        decisions_per_day: int = 2,
         log: Callable[[dict], None] = lambda event: None,
     ):
         self.team = build_team(profiles, days, random.Random(seed))
+        # Separate randomness, so the tasks stay the same with or without joint decisions.
+        self.decisions = build_decisions(
+            [m.name for m in self.team], days, HOURS_PER_DAY, decisions_per_day, random.Random(f"decisions-{seed}")
+        )
         self.policy = policy
         self.brain = brain
         self.hours = days * HOURS_PER_DAY
@@ -241,13 +269,40 @@ class TeamSim:
 
     def run(self) -> list[Member]:
         for hour in range(self.hours):
+            self._update_decisions(hour)
             for member in self.team:
                 member.notes += [f"You just learned: the {topic} is {value}." for h, topic, value in member.facts if h == hour]
             if hour % HOURS_PER_DAY in self.policy.meeting_hours:
                 self._meeting(hour)
             else:
                 self._work_hour(hour)
+        self._update_decisions(self.hours)
         return self.team
+
+    def _open_decisions(self) -> list[Decision]:
+        return [d for d in self.decisions if d.is_open]
+
+    def _update_decisions(self, hour: int) -> None:
+        for d in self.decisions:
+            if hour == d.closes_at:
+                d.is_open = False
+                outcome = f"the team chose {d.chosen}" if d.chosen else "no option had enough votes, so nothing was decided"
+                for member in self.team:
+                    member.notes.append(f"{d.id} ({d.subject}) is closed: {outcome}.")
+            elif hour == d.opens_at:
+                d.is_open = True
+                for member in self.team:
+                    member.notes.append(
+                        f"The team has a joint decision to make ({d.id}): {d.subject}. What you heard:\n"
+                        + "\n".join(f"- {point}" for point in d.points[member.name])
+                    )
+
+    def _decision_status(self, member: Member) -> str:
+        return "".join(
+            f"\n{d.id} ({d.subject}): choose {', '.join(d.options[:-1])} or {d.options[-1]} before {_closing_time(d)}; "
+            f"your vote: {d.votes.get(member.name, 'none yet')}"
+            for d in self._open_decisions()
+        )
 
     def _ask(self, member: Member, hour: int, situation: str) -> dict:
         text = "\n".join([*member.notes, situation])
@@ -267,9 +322,10 @@ class TeamSim:
             for member in self.team:
                 decision = self._ask(
                     member, hour,
-                    f"{_clock(hour)}. Team meeting, round {round_number + 1} of {MEETING_ROUNDS}. "
-                    "It is your turn to speak; use `say`.",
+                    f"{_clock(hour)}. Team meeting, round {round_number + 1} of {MEETING_ROUNDS}."
+                    f"{self._decision_status(member)}\nIt is your turn to speak; use `say`.",
                 )
+                self._enter(member, decision)
                 for other in self.team:
                     if other is not member and decision["say"].strip():
                         other.notes.append(f"{member.name} said in the meeting: {decision['say']}")
@@ -287,6 +343,7 @@ class TeamSim:
 
     def _choose(self, member: Member, hour: int) -> tuple[dict, bool]:
         situation = f"{_clock(hour)}.\n" + "\n".join(_task_status(t) for t in member.tasks)
+        situation += self._decision_status(member)
         if not member.inbox:
             return self._ask(member, hour, situation + "\nNo new messages. Decide your hour."), False
         if self.policy.push_messages:
@@ -305,6 +362,7 @@ class TeamSim:
 
     def _apply(self, member: Member, decision: dict, read: bool, hour: int) -> None:
         self._record_mood(member, decision)
+        self._enter(member, decision)
         quarters = QUARTERS_PER_HOUR - read
         if decision["messages"]:
             quarters -= 1
@@ -315,17 +373,6 @@ class TeamSim:
                         other.inbox.append(Message(member.name, message["text"], hour))
 
         tasks = {t.id: t for t in member.tasks}
-        for entry in decision["answers"]:
-            task = tasks[entry["task_id"]]
-            if not task.needs or task.answered:
-                continue
-            number = re.sub(r"\D", "", entry["number"])
-            if number == task.value:
-                task.answered = True
-            else:
-                member.wrong_answers += 1
-                member.notes.append(f"{number or 'An empty number'} was rejected as the {task.needs} for {task.id}.")
-
         productive = 0
         for task_id in (decision["task_id"], decision["next_task_id"]):
             task = tasks.get(task_id)
@@ -344,10 +391,43 @@ class TeamSim:
         member.productive_quarters += productive
         member.focused_hours += productive == QUARTERS_PER_HOUR
 
+    def _enter(self, member: Member, decision: dict) -> None:
+        """Record numbers and votes, which take no time and also work during meetings."""
+        tasks = {t.id: t for t in member.tasks}
+        for entry in decision["answers"]:
+            task = tasks[entry["task_id"]]
+            if not task.needs or task.answered:
+                continue
+            number = re.sub(r"\D", "", entry["number"])
+            if number == task.value:
+                task.answered = True
+            else:
+                member.wrong_answers += 1
+                member.notes.append(f"{number or 'An empty number'} was rejected as the {task.needs} for {task.id}.")
+
+        open_decisions = {d.id: d for d in self._open_decisions()}
+        for vote in decision["votes"]:
+            joint = open_decisions.get(vote["decision_id"])
+            if joint is None:
+                member.notes.append(f"Your vote was not counted: {vote['decision_id']} is not open.")
+            elif vote["option"] not in joint.options:
+                member.notes.append(f"Your vote was not counted: {vote['option']} is not an option for {joint.id}.")
+            else:
+                joint.votes[member.name] = vote["option"]
+
     @staticmethod
     def _record_mood(member: Member, decision: dict) -> None:
         member.stress.append(decision["stress"])
         member.focus.append(decision["focus"])
+
+
+def team_metrics(decisions: list[Decision]) -> dict[str, float]:
+    if not decisions:
+        return {}
+    return {
+        "team_decisions_right": sum(d.chosen == d.best for d in decisions) / len(decisions),
+        "team_decisions_none": sum(d.chosen is None for d in decisions) / len(decisions),
+    }
 
 
 def member_metrics(member: Member) -> dict[str, float]:

@@ -1,11 +1,22 @@
 import random
 import unittest
 
+from sim.decisions import _ADVANTAGES, build_decisions
 from sim.profiles import PRESET_PROFILES
-from sim.team import HOURS_PER_DAY, TEAM_POLICIES, TeamSim, build_team, decision_schema, member_metrics, persona_prompt
+from sim.team import (
+    HOURS_PER_DAY,
+    NAMES,
+    TEAM_POLICIES,
+    TeamSim,
+    build_team,
+    decision_schema,
+    member_metrics,
+    persona_prompt,
+    team_metrics,
+)
 
 SYNC, ASYNC, MIXED = TEAM_POLICIES
-IDLE = dict(reason="", read_inbox=False, task_id="none", next_task_id="none", answers=[], messages=[], say="", stress=5, focus=5)
+IDLE = dict(reason="", read_inbox=False, task_id="none", next_task_id="none", answers=[], votes=[], messages=[], say="", stress=5, focus=5)
 
 
 class ScriptedBrain:
@@ -19,7 +30,7 @@ class ScriptedBrain:
 
 
 def run(script, policy, days=1, seed=0):
-    return TeamSim(PRESET_PROFILES[:3], policy, ScriptedBrain(script), days, seed).run()
+    return TeamSim(PRESET_PROFILES[:3], policy, ScriptedBrain(script), days, seed, decisions_per_day=0).run()
 
 
 class TestTeam(unittest.TestCase):
@@ -104,7 +115,7 @@ class TestTeam(unittest.TestCase):
 
         team = run(script, ASYNC)
         for member in team:
-            prompt = persona_prompt(member, team, ASYNC)
+            prompt = persona_prompt(member, team, ASYNC, [])
             self.assertNotIn(member.profile.name, prompt)
             self.assertNotIn("still needs", "".join(seen[member.name]))
             for hour, topic, value in member.facts:
@@ -117,6 +128,63 @@ class TestTeam(unittest.TestCase):
         props = decision_schema(team[0], team)["properties"]
         self.assertEqual(props["task_id"]["enum"], [t.id for t in team[0].tasks] + ["none"])
         self.assertEqual(props["messages"]["items"]["properties"]["to"]["enum"], ["Sam", "Robin", "everyone"])
+
+
+    def test_numbers_can_be_entered_during_a_meeting(self):
+        def script(member, situation):
+            task = next(t for t in member.tasks if t.needs)
+            answers = [{"task_id": task.id, "number": task.value}] if "Team meeting" in situation else []
+            return {"task_id": "none" if task.work_finished else task.id, "answers": answers}
+
+        for member in run(script, MIXED):
+            self.assertEqual(member_metrics(member)["tasks_done"], 1)
+
+
+def net_scores(points, options):
+    """Advantages minus disadvantages per option, counting each distinct point once."""
+    scores = dict.fromkeys(options, 0)
+    for option, text in (p.split(" ", 1) for p in set(points)):
+        scores[option] += 1 if text in _ADVANTAGES else -1
+    return scores
+
+
+class TestDecisions(unittest.TestCase):
+    def test_best_option_only_shows_when_points_are_pooled(self):
+        for size in (3, 4, 5):
+            for seed in range(20):
+                names = NAMES[:size]
+                for d in build_decisions(names, 2, HOURS_PER_DAY, 2, random.Random(seed)):
+                    pooled = net_scores([p for heard in d.points.values() for p in heard], d.options)
+                    self.assertTrue(all(pooled[d.best] > s for o, s in pooled.items() if o != d.best))
+                    for heard in d.points.values():
+                        alone = net_scores(heard, d.options)
+                        self.assertTrue(any(alone[o] > alone[d.best] for o in d.options))
+
+    def run_votes(self, policy, choose):
+        """Everyone votes `choose(member, decision)` each turn. Returns the finished simulation."""
+        def script(member, _):
+            return {"votes": [{"decision_id": d.id, "option": choose(member, d)} for d in sim.decisions if d.is_open]}
+
+        sim = TeamSim(PRESET_PROFILES[:4], policy, ScriptedBrain(script), 2, 0)
+        sim.run()
+        return sim
+
+    def test_votes_decide_and_open_decisions_all_close(self):
+        for policy in TEAM_POLICIES:
+            right = self.run_votes(policy, lambda member, d: d.best)
+            self.assertEqual(team_metrics(right.decisions), {"team_decisions_right": 1, "team_decisions_none": 0})
+            self.assertFalse(any(d.is_open for d in right.decisions))
+
+    def test_half_the_votes_is_not_enough(self):
+        def split(member, d):
+            return d.best if member.name in ("Alex", "Sam") else next(o for o in d.options if o != d.best)
+
+        result = team_metrics(self.run_votes(ASYNC, split).decisions)
+        self.assertEqual(result, {"team_decisions_right": 0, "team_decisions_none": 1})
+
+    def test_unknown_options_are_not_counted(self):
+        sim = self.run_votes(ASYNC, lambda member, d: "Nonsense")
+        self.assertTrue(all(not d.votes for d in sim.decisions))
 
 
 if __name__ == "__main__":

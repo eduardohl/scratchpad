@@ -5,6 +5,7 @@ from collections import Counter
 
 import anthropic
 
+from sim.decisions import Decision
 from sim.team import Member, TeamPolicy, decision_schema, persona_prompt
 
 DEFAULT_MODEL = "claude-opus-5-6"
@@ -18,6 +19,7 @@ class ClaudeBrain:
         self.model = model
         self.effort = effort
         self.team: list[Member] = []
+        self.decisions: list[Decision] = []
         self.histories: dict[str, list[dict]] = {}
         self.usage: Counter = Counter()
 
@@ -29,7 +31,7 @@ class ClaudeBrain:
                 model=self.model,
                 max_tokens=8000,
                 cache_control={"type": "ephemeral"},
-                system=persona_prompt(member, self.team, self.policy),
+                system=persona_prompt(member, self.team, self.policy, self.decisions),
                 messages=history,
                 output_config={
                     "effort": self.effort,

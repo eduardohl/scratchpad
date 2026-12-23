@@ -49,8 +49,16 @@ when to open their inbox, what to write, and what to say in meetings. Two of
 every three tasks need a number that a teammate learns at some point during the
 run, so communication costs time but also unblocks work.
 
-This makes paid API calls: the command above is about 750 calls, roughly $4-5
-at the default model's list price in December 2026. Use `--days 1 --seeds 1
+Twice a day the team also makes a joint decision. Everyone hears different
+points about three options, and what each person hears favors a wrong one. The
+best option only shows when the points are pooled (a "hidden profile", a setup
+from group decision research). `team_decisions_right` is the share they got
+right, `team_decisions_none` the share where no option got a majority. Use
+`--decisions-per-day 0` to leave these out.
+
+This makes paid API calls: the command above is about 750 calls. Without joint
+decisions that was roughly $4-5 at the default model's list price in December
+2026; with them it has not been measured and will be higher. Use `--days 1 --seeds 1
 --team-size 3` for a cheap try, and `--parallel 1` if you hit rate limits. Every
 decision is saved in `runs/*.jsonl`, and per-person results in `runs/results.csv`.
 
@@ -60,8 +68,8 @@ Limits when reading team results:
   the persona says, not a measurement.
 - Time costs are still assumptions: 15 minutes each for reading, for writing, and
   for switching tasks, and one hour per meeting however little there is to say.
-- Tasks only need simple facts from each other. Work that benefits from real
-  discussion isn't modeled, which understates the value of meetings.
+- In joint decisions, every point counts equally and nobody has a stake in the
+  outcome. Persuasion, negotiation, and creative work aren't modeled.
 - Results vary between runs, so compare several seeds.
 
 ### Run the tests
@@ -80,6 +88,7 @@ python3 -m unittest discover -s tests -v
 - `sim/metrics.py` — aggregates and prints scenario results
 - `sim/llm_persona.py` — optional: ask Claude to write a first-person reflection from a persona, given a scenario's results (requires `ANTHROPIC_API_KEY`; not used by the core simulation)
 - `sim/team.py` — AI team: tasks, messages, meetings, and time costs
+- `sim/decisions.py` — joint decisions that need pooled information
 - `sim/claude_brain.py` — asks Claude for each persona's decisions
 - `experiments/run_team.py` — CLI: run the AI team under each policy and compare
 - `experiments/run_benchmark.py` — CLI: run every persona x policy combination and compare

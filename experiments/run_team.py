@@ -16,7 +16,7 @@ import anthropic
 
 from sim.claude_brain import DEFAULT_MODEL, ClaudeBrain
 from sim.profiles import PRESET_PROFILES
-from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, TEAM_POLICIES, TeamPolicy, TeamSim, member_metrics
+from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, TEAM_POLICIES, TeamPolicy, TeamSim, member_metrics, team_metrics
 
 
 def print_table(rows: list[dict], group_by: str) -> None:
@@ -35,14 +35,14 @@ def run_one(policy: TeamPolicy, seed: int, args: argparse.Namespace) -> tuple[li
     brain = ClaudeBrain(policy, args.model, args.effort)
     with open(args.out / f"{policy.name}-seed{seed}.jsonl", "w") as transcript:
         sim = TeamSim(
-            PRESET_PROFILES[: args.team_size], policy, brain, args.days, seed,
+            PRESET_PROFILES[: args.team_size], policy, brain, args.days, seed, args.decisions_per_day,
             log=lambda event: transcript.write(json.dumps(event) + "\n"),
         )
-        brain.team = sim.team
+        brain.team, brain.decisions = sim.team, sim.decisions
         team = sim.run()
     print(f"finished {policy.name}, seed {seed}", flush=True)
     return [
-        {"policy": policy.name, "seed": seed, "member": m.name, "profile": m.profile.name, **member_metrics(m)}
+        {"policy": policy.name, "seed": seed, "member": m.name, "profile": m.profile.name, **member_metrics(m), **team_metrics(sim.decisions)}
         for m in team
     ], brain.usage
 
@@ -52,6 +52,7 @@ def main() -> None:
     parser.add_argument("--days", type=int, default=2)
     parser.add_argument("--seeds", type=int, default=1, help="runs per policy, each with different tasks")
     parser.add_argument("--first-seed", type=int, default=0)
+    parser.add_argument("--decisions-per-day", type=int, default=2, help="joint decisions the team has to make (0 for none)")
     parser.add_argument("--team-size", type=int, default=4, choices=range(2, len(PRESET_PROFILES) + 1))
     parser.add_argument("--policies", nargs="+", choices=[p.name for p in TEAM_POLICIES], default=[p.name for p in TEAM_POLICIES])
     parser.add_argument("--model", default=DEFAULT_MODEL)
