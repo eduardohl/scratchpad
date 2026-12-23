@@ -336,7 +336,8 @@ class TeamSim:
                 decision = self._ask(
                     member, hour,
                     f"{_clock(hour)}. Team meeting, round {round_number + 1} of {MEETING_ROUNDS}."
-                    f"{self._decision_status(member)}\nIt is your turn to speak; use `say`.",
+                    f"{self._decision_status(member)}\nIt is your turn to speak; use `say`. "
+                    "In the same turn you can also vote and enter numbers.",
                 )
                 self._enter(member, decision)
                 self._record_told(member, decision["say"])
