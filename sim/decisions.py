@@ -2,16 +2,19 @@
 
 Each one is a "hidden profile", a setup from group decision research: points
 everybody hears favor a decoy, while the points that make another option the
-best are spread out, one per person. Every point counts equally, so the best
+best are spread out over people and arrive over time. Everyone also has a personal
+favorite that is not the best option. Every point counts equally, so the best
 option is the one with the most advantages minus disadvantages.
 """
 
 import random
+import re
 from dataclasses import dataclass, field
 
 MIN_TEAM_SIZE = 3  # with two people the hidden points cannot outweigh the shared ones
-OPEN_HOURS = 5
-LATEST_OPENING = 3  # hours into the day, so every decision closes the same day
+OPEN_HOURS = 4
+LATEST_PRIVATE_POINT = 2  # hours after opening
+LATEST_OPENING = 4  # hours into the day, so every decision closes the same day
 
 _SUBJECTS = [
     "backup supplier", "support tool", "training course", "office layout", "phone contract", "survey company",
@@ -37,9 +40,12 @@ class Decision:
     options: list[str]
     best: str
     opens_at: int
-    points: dict[str, list[str]]  # what each member hears when it opens
+    points: dict[str, list[tuple[int, str]]]  # member -> (hour heard, point)
+    favorites: dict[str, str]  # member -> option that suits them personally
     votes: dict[str, str] = field(default_factory=dict)
+    told: dict[str, str] = field(default_factory=dict)  # member -> everything they told others while open
     is_open: bool = False
+    hours_not_right: int = 0  # hours that ended without a majority for the best option
 
     @property
     def closes_at(self) -> int:
@@ -52,6 +58,21 @@ class Decision:
             if sum(v == option for v in self.votes.values()) * 2 > len(self.points):
                 return option
         return None
+
+    @property
+    def private_points_shared(self) -> float:
+        """Share of the points only one person heard that they passed on. Matched on keywords, so approximate."""
+        heard = {name: {point for _, point in points} for name, points in self.points.items()}
+        everyone = set.intersection(*heard.values())
+        private = [(name, point) for name in heard for point in heard[name] - everyone]
+        return sum(_mentions(self.told.get(name, ""), point) for name, point in private) / len(private)
+
+
+def _mentions(text: str, point: str) -> bool:
+    option, claim = point.split(" ", 1)
+    keywords = [w[:5] for w in re.findall("[a-z]{5,}", claim.lower())][:3]
+    found = sum(k in text.lower() for k in keywords)
+    return option in text and found >= max(1, len(keywords) - 1)
 
 
 def build_decisions(names: list[str], days: int, hours_per_day: int, per_day: int, rng: random.Random) -> list[Decision]:
@@ -72,10 +93,14 @@ def build_decisions(names: list[str], days: int, hours_per_day: int, per_day: in
             f"{decoy} {next(good)}", f"{decoy} {next(good)}", f"{best} {next(bad)}",
             f"{other} {next(good)}", f"{other} {next(bad)}",
         ]
-        points = {name: shared + [f"{best} {next(good)}"] for name in names}
+        private = {name: [f"{best} {next(good)}"] for name in names}
         for name in rng.sample(names, len(names) - 1):
-            points[name].append(f"{decoy} {next(bad)}")
-        for heard in points.values():
-            rng.shuffle(heard)
-        decisions.append(Decision(f"D{i + 1}", subject, options, best, opens_at, points))
+            private[name].append(f"{decoy} {next(bad)}")
+        points = {
+            name: [(opens_at, point) for point in rng.sample(shared, len(shared))]
+            + [(opens_at + rng.randint(0, LATEST_PRIVATE_POINT), point) for point in private[name]]
+            for name in names
+        }
+        favorites = {name: rng.choice([decoy, other]) for name in names}
+        decisions.append(Decision(f"D{i + 1}", subject, options, best, opens_at, points, favorites))
     return decisions

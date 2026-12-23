@@ -9,6 +9,7 @@ import csv
 import json
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from pathlib import Path
 from statistics import mean
 
@@ -16,7 +17,7 @@ import anthropic
 
 from sim.claude_brain import DEFAULT_MODEL, ClaudeBrain
 from sim.profiles import PRESET_PROFILES
-from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, TEAM_POLICIES, TeamPolicy, TeamSim, member_metrics, team_metrics
+from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, SHARING_NORM, TEAM_POLICIES, TeamPolicy, TeamSim, member_metrics, team_metrics
 
 
 def print_table(rows: list[dict], group_by: str) -> None:
@@ -53,6 +54,7 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, default=1, help="runs per policy, each with different tasks")
     parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--decisions-per-day", type=int, default=2, help="joint decisions the team has to make (0 for none)")
+    parser.add_argument("--sharing-norm", action="store_true", help="teams agree to share every point before a joint decision")
     parser.add_argument("--team-size", type=int, default=4, choices=range(2, len(PRESET_PROFILES) + 1))
     parser.add_argument("--policies", nargs="+", choices=[p.name for p in TEAM_POLICIES], default=[p.name for p in TEAM_POLICIES])
     parser.add_argument("--model", default=DEFAULT_MODEL)
@@ -62,6 +64,8 @@ def main() -> None:
     args = parser.parse_args()
 
     policies = [p for p in TEAM_POLICIES if p.name in args.policies]
+    if args.sharing_norm:
+        policies = [replace(p, norm=p.norm + SHARING_NORM) for p in policies]
     calls = sum(
         HOURS_PER_DAY + len(p.meeting_hours) * (MEETING_ROUNDS - 1) for p in policies
     ) * args.days * args.seeds * args.team_size

@@ -55,6 +55,12 @@ TEAM_POLICIES = [
 ]
 
 
+SHARING_NORM = (
+    " The team has agreed that before a joint decision, everyone tells the others every point they have heard, "
+    "also points against their own favorite."
+)
+
+
 @dataclass
 class TeamTask:
     id: str
@@ -180,9 +186,8 @@ def persona_prompt(member: Member, team: list[Member], policy: TeamPolicy, decis
     tasks = ", ".join(t.id for t in member.tasks)
     joint = f"""
 
-Now and then the team also has to choose between options together, within {OPEN_HOURS} hours. Everyone hears \
-some points about the options, and others may have heard different ones than you. Every point counts \
-equally, so the best choice is the option with the most advantages minus disadvantages. Each of you votes, \
+Now and then the team also has to choose between options together, within {OPEN_HOURS} hours. For the company, \
+every advantage and disadvantage of an option matters about equally. Each of you votes, \
 and can change the vote until it closes. An option needs votes from more than half of the team; otherwise \
 nothing is decided.""" if decisions else ""
     return f"""\
@@ -276,8 +281,14 @@ class TeamSim:
                 self._meeting(hour)
             else:
                 self._work_hour(hour)
+            for d in self._open_decisions():
+                d.hours_not_right += d.chosen != d.best
         self._update_decisions(self.hours)
         return self.team
+
+    def _record_told(self, member: Member, text: str) -> None:
+        for d in self._open_decisions():
+            d.told[member.name] = d.told.get(member.name, "") + " " + text
 
     def _open_decisions(self) -> list[Decision]:
         return [d for d in self.decisions if d.is_open]
@@ -293,9 +304,11 @@ class TeamSim:
                 d.is_open = True
                 for member in self.team:
                     member.notes.append(
-                        f"The team has a joint decision to make ({d.id}): {d.subject}. What you heard:\n"
-                        + "\n".join(f"- {point}" for point in d.points[member.name])
+                        f"The team has a joint decision to make ({d.id}): {d.subject}. "
+                        f"{d.favorites[member.name]} would suit you personally best."
                     )
+            for member in self.team:
+                member.notes += [f"You heard for {d.id}: {point}." for h, point in d.points[member.name] if h == hour]
 
     def _decision_status(self, member: Member) -> str:
         return "".join(
@@ -326,6 +339,7 @@ class TeamSim:
                     f"{self._decision_status(member)}\nIt is your turn to speak; use `say`.",
                 )
                 self._enter(member, decision)
+                self._record_told(member, decision["say"])
                 for other in self.team:
                     if other is not member and decision["say"].strip():
                         other.notes.append(f"{member.name} said in the meeting: {decision['say']}")
@@ -366,6 +380,7 @@ class TeamSim:
         quarters = QUARTERS_PER_HOUR - read
         if decision["messages"]:
             quarters -= 1
+            self._record_told(member, " ".join(m["text"] for m in decision["messages"]))
             for message in decision["messages"]:
                 member.messages_sent += 1
                 for other in self.team:
@@ -426,6 +441,8 @@ def team_metrics(decisions: list[Decision]) -> dict[str, float]:
         return {}
     return {
         "team_decisions_right": sum(d.chosen == d.best for d in decisions) / len(decisions),
+        "team_private_points_shared": sum(d.private_points_shared for d in decisions) / len(decisions),
+        "team_hours_not_right": sum(d.hours_not_right for d in decisions) / len(decisions),
         "team_decisions_none": sum(d.chosen is None for d in decisions) / len(decisions),
     }
 

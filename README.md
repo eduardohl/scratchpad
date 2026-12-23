@@ -49,16 +49,21 @@ when to open their inbox, what to write, and what to say in meetings. Two of
 every three tasks need a number that a teammate learns at some point during the
 run, so communication costs time but also unblocks work.
 
-Twice a day the team also makes a joint decision. Everyone hears different
-points about three options, and what each person hears favors a wrong one. The
+Twice a day the team also makes a joint decision within four hours. Points about
+three options reach people at different times, what each person hears favors a
+wrong option, and everyone has a personal favorite that isn't the best one. The
 best option only shows when the points are pooled (a "hidden profile", a setup
 from group decision research). `team_decisions_right` is the share they got
-right, `team_decisions_none` the share where no option got a majority. Use
+right, `team_hours_not_right` how many of the four hours passed without a
+majority for the best option, `team_decisions_none` the share where no option
+got a majority, and `team_private_points_shared` roughly how much of what only
+one person knew was passed on. Add `--sharing-norm` to test a team that agrees to
+share every point before voting. Use
 `--decisions-per-day 0` to leave these out.
 
-This makes paid API calls: the command above is about 750 calls. Without joint
-decisions that was roughly $4-5 at the default model's list price in December
-2026; with them it has not been measured and will be higher. Use `--days 1 --seeds 1
+This makes paid API calls: the command above is about 800 calls, roughly
+$10 at the default model's list price in December 2026. A small model costs a
+fraction of that (`--model`), which allows many more seeds. Use `--days 1 --seeds 1
 --team-size 3` for a cheap try, and `--parallel 1` if you hit rate limits. Every
 decision is saved in `runs/*.jsonl`, and per-person results in `runs/results.csv`.
 
@@ -68,8 +73,12 @@ Limits when reading team results:
   the persona says, not a measurement.
 - Time costs are still assumptions: 15 minutes each for reading, for writing, and
   for switching tasks, and one hour per meeting however little there is to say.
-- In joint decisions, every point counts equally and nobody has a stake in the
-  outcome. Persuasion, negotiation, and creative work aren't modeled.
+- In joint decisions, every point counts equally, so there is one right answer.
+  Negotiation and creative work aren't modeled.
+- The model matters as much as the policy. The default model's personas shared
+  everything and got every joint decision right; a small model's personas mostly
+  kept points to themselves and got nearly all of them wrong. Only compare
+  policies within one model.
 - Results vary between runs, so compare several seeds.
 
 ### Run the tests

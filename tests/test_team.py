@@ -1,7 +1,7 @@
 import random
 import unittest
 
-from sim.decisions import _ADVANTAGES, build_decisions
+from sim.decisions import _ADVANTAGES, OPEN_HOURS, build_decisions
 from sim.profiles import PRESET_PROFILES
 from sim.team import (
     HOURS_PER_DAY,
@@ -154,10 +154,12 @@ class TestDecisions(unittest.TestCase):
             for seed in range(20):
                 names = NAMES[:size]
                 for d in build_decisions(names, 2, HOURS_PER_DAY, 2, random.Random(seed)):
-                    pooled = net_scores([p for heard in d.points.values() for p in heard], d.options)
+                    pooled = net_scores([p for heard in d.points.values() for _, p in heard], d.options)
                     self.assertTrue(all(pooled[d.best] > s for o, s in pooled.items() if o != d.best))
+                    self.assertNotIn(d.best, d.favorites.values())
                     for heard in d.points.values():
-                        alone = net_scores(heard, d.options)
+                        self.assertTrue(all(d.opens_at <= hour < d.closes_at for hour, _ in heard))
+                        alone = net_scores([p for _, p in heard], d.options)
                         self.assertTrue(any(alone[o] > alone[d.best] for o in d.options))
 
     def run_votes(self, policy, choose):
@@ -172,7 +174,10 @@ class TestDecisions(unittest.TestCase):
     def test_votes_decide_and_open_decisions_all_close(self):
         for policy in TEAM_POLICIES:
             right = self.run_votes(policy, lambda member, d: d.best)
-            self.assertEqual(team_metrics(right.decisions), {"team_decisions_right": 1, "team_decisions_none": 0})
+            self.assertEqual(
+                team_metrics(right.decisions),
+                {"team_decisions_right": 1, "team_private_points_shared": 0, "team_hours_not_right": 0, "team_decisions_none": 0},
+            )
             self.assertFalse(any(d.is_open for d in right.decisions))
 
     def test_half_the_votes_is_not_enough(self):
@@ -180,7 +185,23 @@ class TestDecisions(unittest.TestCase):
             return d.best if member.name in ("Alex", "Sam") else next(o for o in d.options if o != d.best)
 
         result = team_metrics(self.run_votes(ASYNC, split).decisions)
-        self.assertEqual(result, {"team_decisions_right": 0, "team_decisions_none": 1})
+        self.assertEqual(
+            result,
+            {"team_decisions_right": 0, "team_private_points_shared": 0, "team_hours_not_right": OPEN_HOURS, "team_decisions_none": 1},
+        )
+
+    def test_sharing_counts_only_points_a_member_passed_on_themselves(self):
+        def script(member, _):
+            if member.name != "Alex":
+                return {}
+            points = [p for d in sim.decisions if d.is_open for _, p in d.points["Alex"]]
+            return {"messages": [{"to": "everyone", "text": ". ".join(points)}]} if points else {}
+
+        sim = TeamSim(PRESET_PROFILES[:4], ASYNC, ScriptedBrain(script), 2, 0)
+        sim.run()
+        for d in sim.decisions:
+            # Seven private points in a team of four, of which Alex has one or two.
+            self.assertIn(round(d.private_points_shared * 7, 6), (1, 2))
 
     def test_unknown_options_are_not_counted(self):
         sim = self.run_votes(ASYNC, lambda member, d: "Nonsense")
