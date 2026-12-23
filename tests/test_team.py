@@ -203,6 +203,34 @@ class TestDecisions(unittest.TestCase):
             # Seven private points in a team of four, of which Alex has one or two.
             self.assertIn(round(d.private_points_shared * 7, 6), (1, 2))
 
+    def test_easier_decisions_change_only_favorites_and_timing(self):
+        names = ["Alex", "Sam", "Robin", "Kim"]
+        for seed in range(20):
+            hard = build_decisions(names, 2, HOURS_PER_DAY, 2, random.Random(seed))
+            easy = build_decisions(names, 2, HOURS_PER_DAY, 2, random.Random(seed), False, True)
+            for h, e in zip(hard, easy, strict=True):
+                self.assertEqual((h.subject, h.options, h.best, h.opens_at), (e.subject, e.options, e.best, e.opens_at))
+                self.assertEqual(e.favorites, {})
+                for name in names:
+                    self.assertEqual([p for _, p in h.points[name]], [p for _, p in e.points[name]])
+                    self.assertEqual({hour for hour, _ in e.points[name]}, {e.opens_at})
+
+    def test_each_wrong_option_has_one_deal_breaker_known_to_one_person(self):
+        names = ["Alex", "Sam", "Robin", "Kim"]
+        for seed in range(20):
+            for d in build_decisions(names, 2, HOURS_PER_DAY, 2, random.Random(seed), deal_breakers=True):
+                found = [(name, p.split()[0], h) for name in names for h, p in d.points[name] if " breaks our " in p]
+                self.assertEqual({option for _, option, _ in found}, set(d.options) - {d.best})
+                self.assertEqual(len(found), 2)
+                self.assertEqual(len({name for name, _, _ in found}), 2)
+                self.assertTrue(all(d.opens_at <= h < d.closes_at for _, _, h in found))
+
+    def test_nobody_is_told_a_favorite_when_there_are_none(self):
+        log = []
+        TeamSim(PRESET_PROFILES[:4], ASYNC, ScriptedBrain(lambda *_: {}), 1, 0, personal_favorites=False, log=log.append).run()
+        self.assertTrue(any("joint decision to make" in e["situation"] for e in log))
+        self.assertFalse(any("suit you personally" in e["situation"] for e in log))
+
     def test_unknown_options_are_not_counted(self):
         sim = self.run_votes(ASYNC, lambda member, d: "Nonsense")
         self.assertTrue(all(not d.votes for d in sim.decisions))

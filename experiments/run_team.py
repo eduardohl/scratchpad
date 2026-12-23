@@ -37,6 +37,8 @@ def run_one(policy: TeamPolicy, seed: int, args: argparse.Namespace) -> tuple[li
     with open(args.out / f"{policy.name}-seed{seed}.jsonl", "w") as transcript:
         sim = TeamSim(
             PRESET_PROFILES[: args.team_size], policy, brain, args.days, seed, args.decisions_per_day,
+            personal_favorites=not args.no_favorites, points_at_opening=args.points_at_opening,
+            deal_breakers=args.deal_breakers,
             log=lambda event: transcript.write(json.dumps(event) + "\n"),
         )
         brain.team, brain.decisions = sim.team, sim.decisions
@@ -55,6 +57,9 @@ def main() -> None:
     parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--decisions-per-day", type=int, default=2, help="joint decisions the team has to make (0 for none)")
     parser.add_argument("--sharing-norm", action="store_true", help="teams agree to share every point before a joint decision")
+    parser.add_argument("--no-favorites", action="store_true", help="easier decisions: nobody has a personal favorite")
+    parser.add_argument("--points-at-opening", action="store_true", help="easier decisions: everyone hears their points at once")
+    parser.add_argument("--deal-breakers", action="store_true", help="easier decisions: each wrong option breaks a rule that one person hears about")
     parser.add_argument("--team-size", type=int, default=4, choices=range(2, len(PRESET_PROFILES) + 1))
     parser.add_argument("--policies", nargs="+", choices=[p.name for p in TEAM_POLICIES], default=[p.name for p in TEAM_POLICIES])
     parser.add_argument("--model", default=DEFAULT_MODEL)

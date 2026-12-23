@@ -177,6 +177,7 @@ def _level(x: float) -> str:
 
 
 def persona_prompt(member: Member, team: list[Member], policy: TeamPolicy, decisions: list[Decision]) -> str:
+    rule = " An option that breaks a company rule can't be used." if any(d.deal_breakers for d in decisions) else ""
     p = member.profile
     traits = "\n".join(
         f"- {t}: {_level(getattr(p, t))}"
@@ -187,7 +188,7 @@ def persona_prompt(member: Member, team: list[Member], policy: TeamPolicy, decis
     joint = f"""
 
 Now and then the team also has to choose between options together, within {OPEN_HOURS} hours. For the company, \
-every advantage and disadvantage of an option matters about equally. Each of you votes, \
+every advantage and disadvantage of an option matters about equally.{rule} Each of you votes, \
 and can change the vote until it closes. An option needs votes from more than half of the team; otherwise \
 nothing is decided.""" if decisions else ""
     return f"""\
@@ -260,12 +261,16 @@ class TeamSim:
         days: int,
         seed: int,
         decisions_per_day: int = 2,
+        personal_favorites: bool = True,
+        points_at_opening: bool = False,
+        deal_breakers: bool = False,
         log: Callable[[dict], None] = lambda event: None,
     ):
         self.team = build_team(profiles, days, random.Random(seed))
         # Separate randomness, so the tasks stay the same with or without joint decisions.
         self.decisions = build_decisions(
-            [m.name for m in self.team], days, HOURS_PER_DAY, decisions_per_day, random.Random(f"decisions-{seed}")
+            [m.name for m in self.team], days, HOURS_PER_DAY, decisions_per_day, random.Random(f"decisions-{seed}"),
+            personal_favorites, points_at_opening, deal_breakers,
         )
         self.policy = policy
         self.brain = brain
@@ -303,9 +308,10 @@ class TeamSim:
             elif hour == d.opens_at:
                 d.is_open = True
                 for member in self.team:
+                    favorite = d.favorites.get(member.name)
                     member.notes.append(
-                        f"The team has a joint decision to make ({d.id}): {d.subject}. "
-                        f"{d.favorites[member.name]} would suit you personally best."
+                        f"The team has a joint decision to make ({d.id}): {d.subject}."
+                        + (f" {favorite} would suit you personally best." if favorite else "")
                     )
             for member in self.team:
                 member.notes += [f"You heard for {d.id}: {point}." for h, point in d.points[member.name] if h == hour]

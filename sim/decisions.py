@@ -5,6 +5,10 @@ everybody hears favor a decoy, while the points that make another option the
 best are spread out over people and arrive over time. Everyone also has a personal
 favorite that is not the best option. Every point counts equally, so the best
 option is the one with the most advantages minus disadvantages.
+
+With `deal_breakers`, each wrong option also breaks a company rule and only one
+person hears about it. The right answer then doesn't depend on how people weigh
+the points, only on whether those two speak up and the others listen.
 """
 
 import random
@@ -31,6 +35,9 @@ _DISADVANTAGES = [
     "needs extra paperwork every month", "got poor reviews from a partner", "is only reachable in the mornings",
     "lost its most experienced people", "has raised its prices twice",
 ]
+_DEAL_BREAKERS = [
+    "breaks our security rules", "breaks our privacy rules", "breaks our safety rules", "breaks our accessibility rules",
+]
 
 
 @dataclass
@@ -41,7 +48,8 @@ class Decision:
     best: str
     opens_at: int
     points: dict[str, list[tuple[int, str]]]  # member -> (hour heard, point)
-    favorites: dict[str, str]  # member -> option that suits them personally
+    favorites: dict[str, str]  # member -> option that suits them personally; empty if nobody has one
+    deal_breakers: bool = False
     votes: dict[str, str] = field(default_factory=dict)
     told: dict[str, str] = field(default_factory=dict)  # member -> everything they told others while open
     is_open: bool = False
@@ -75,7 +83,17 @@ def _mentions(text: str, point: str) -> bool:
     return option in text and found >= max(1, len(keywords) - 1)
 
 
-def build_decisions(names: list[str], days: int, hours_per_day: int, per_day: int, rng: random.Random) -> list[Decision]:
+def build_decisions(
+    names: list[str],
+    days: int,
+    hours_per_day: int,
+    per_day: int,
+    rng: random.Random,
+    personal_favorites: bool = True,
+    points_at_opening: bool = False,
+    deal_breakers: bool = False,
+) -> list[Decision]:
+    """The flags make decisions easier without changing anything else about them for the same `rng` seed."""
     if per_day and len(names) < MIN_TEAM_SIZE:
         raise ValueError(f"Joint decisions need a team of at least {MIN_TEAM_SIZE}")
     if days * per_day > len(_SUBJECTS):
@@ -102,5 +120,16 @@ def build_decisions(names: list[str], days: int, hours_per_day: int, per_day: in
             for name in names
         }
         favorites = {name: rng.choice([decoy, other]) for name in names}
+        if not personal_favorites:
+            favorites = {}
         decisions.append(Decision(f"D{i + 1}", subject, options, best, opens_at, points, favorites))
+    if deal_breakers:
+        for d in decisions:
+            d.deal_breakers = True
+            wrong = [option for option in d.options if option != d.best]
+            for name, option, rule in zip(rng.sample(names, 2), wrong, rng.sample(_DEAL_BREAKERS, 2)):
+                d.points[name].append((d.opens_at + rng.randint(0, LATEST_PRIVATE_POINT), f"{option} {rule}"))
+    if points_at_opening:
+        for d in decisions:
+            d.points = {name: [(d.opens_at, point) for _, point in heard] for name, heard in d.points.items()}
     return decisions
