@@ -17,7 +17,7 @@ import anthropic
 
 from sim.claude_brain import DEFAULT_MODEL, ClaudeBrain
 from sim.profiles import PRESET_PROFILES
-from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, SHARING_NORM, TEAM_POLICIES, TeamPolicy, TeamSim, member_metrics, team_metrics
+from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, SHARING_NORM, TEAM_POLICIES, WARNING_NORM, TeamPolicy, TeamSim, member_metrics, team_metrics
 
 
 def print_table(rows: list[dict], group_by: str) -> None:
@@ -57,6 +57,7 @@ def main() -> None:
     parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--decisions-per-day", type=int, default=2, help="joint decisions the team has to make (0 for none)")
     parser.add_argument("--sharing-norm", action="store_true", help="teams agree to share every point before a joint decision")
+    parser.add_argument("--warning-norm", action="store_true", help="teams agree to believe warnings and recheck votes")
     parser.add_argument("--no-favorites", action="store_true", help="easier decisions: nobody has a personal favorite")
     parser.add_argument("--points-at-opening", action="store_true", help="easier decisions: everyone hears their points at once")
     parser.add_argument("--deal-breakers", action="store_true", help="easier decisions: each wrong option breaks a rule that one person hears about")
@@ -71,6 +72,8 @@ def main() -> None:
     policies = [p for p in TEAM_POLICIES if p.name in args.policies]
     if args.sharing_norm:
         policies = [replace(p, norm=p.norm + SHARING_NORM) for p in policies]
+    if args.warning_norm:
+        policies = [replace(p, norm=p.norm + WARNING_NORM) for p in policies]
     calls = sum(
         HOURS_PER_DAY + len(p.meeting_hours) * (MEETING_ROUNDS - 1) for p in policies
     ) * args.days * args.seeds * args.team_size
