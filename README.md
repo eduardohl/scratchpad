@@ -1,1 +1,103 @@
 # scratchpad
+
+## Behavioral simulation: communication policy vs. focus and results
+
+A small agent-based simulation for studying how workplace communication
+policies (sync-heavy meetings, async-default, mixed) affect focus time,
+throughput, and stress, across agents with different psychological profiles.
+
+Each agent is parameterized by a Big Five (OCEAN) personality profile and
+works through a task backlog over simulated 30-minute blocks in an 8-hour
+day. Meetings and async messages arrive according to an org-level
+`CommunicationPolicy`; how quickly an agent checks messages, and how costly
+an interruption is to recover from, is derived from their profile (see the
+docstring in `sim/agent.py` for the exact, deliberately simple formulas).
+This is a toy model for exploring policy tradeoffs, not a validated
+psychological instrument.
+
+Known limits when reading the benchmark:
+
+- Outcomes follow from the assumed formulas and constants. The benchmark shows
+  what those assumptions imply; it is not evidence about real workplaces.
+- The benchmark agents are rule-based. See "Run the AI team" for Claude-driven ones.
+- `openness` and `agreeableness` do not affect behavior yet.
+- Policies differ in meetings, message volume, and response expectations all
+  at once, so a gap between them can't be attributed to one of these alone.
+- Meetings only have costs; benefits such as faster decisions aren't modeled.
+
+### Run the benchmark
+
+```
+python3 -m experiments.run_benchmark --days 20 --seeds 8
+```
+
+This runs every preset persona (`sim/profiles.py`) against every preset
+policy (`sim/communication.py`), prints a comparison table of mean outcomes
+(focus blocks, interruptions, messages handled and unanswered, response
+latency, tasks completed, end-of-run stress), and writes the raw per-scenario results to `benchmark_results.csv`.
+
+### Run the AI team
+
+```
+pip install -r requirements.txt
+export ANTHROPIC_API_KEY=...
+python3 -m experiments.run_team --days 2 --seeds 3
+```
+
+Here Claude plays each persona. Teammates choose hour by hour what to work on,
+when to open their inbox, what to write, and what to say in meetings. Two of
+every three tasks need a number that a teammate learns at some point during the
+run, so communication costs time but also unblocks work.
+
+Twice a day the team also makes a joint decision within four hours. Points about
+three options reach people at different times, what each person hears favors a
+wrong option, and everyone has a personal favorite that isn't the best one. The
+best option only shows when the points are pooled (a "hidden profile", a setup
+from group decision research). `team_decisions_right` is the share they got
+right, `team_hours_not_right` how many of the four hours passed without a
+majority for the best option, `team_decisions_none` the share where no option
+got a majority, and `team_private_points_shared` roughly how much of what only
+one person knew was passed on. Add `--sharing-norm` to test a team that agrees to
+share every point before voting. Use
+`--decisions-per-day 0` to leave these out.
+
+This makes paid API calls: the command above is about 800 calls, roughly
+$10 at the default model's list price in December 2026. A small model costs a
+fraction of that (`--model`), which allows many more seeds. Use `--days 1 --seeds 1
+--team-size 3` for a cheap try, and `--parallel 1` if you hit rate limits. Every
+decision is saved in `runs/*.jsonl`, and per-person results in `runs/results.csv`.
+
+Limits when reading team results:
+
+- Claude's idea of a personality is not a real person. Stress and focus are what
+  the persona says, not a measurement.
+- Time costs are still assumptions: 15 minutes each for reading, for writing, and
+  for switching tasks, and one hour per meeting however little there is to say.
+- In joint decisions, every point counts equally, so there is one right answer.
+  Negotiation and creative work aren't modeled.
+- The model matters as much as the policy. The default model's personas shared
+  everything and got every joint decision right; a small model's personas mostly
+  kept points to themselves and got nearly all of them wrong. Only compare
+  policies within one model.
+- Results vary between runs, so compare several seeds.
+
+### Run the tests
+
+```
+python3 -m unittest discover -s tests -v
+```
+
+### Layout
+
+- `sim/profiles.py` — Big Five persona presets
+- `sim/tasks.py` — work backlog generation
+- `sim/communication.py` — org communication policies (meeting/message scheduling)
+- `sim/agent.py` — per-block agent decision rules (checking messages, context-switch cost, fatigue)
+- `sim/engine.py` — runs one persona x policy scenario over N days
+- `sim/metrics.py` — aggregates and prints scenario results
+- `sim/llm_persona.py` — optional: ask Claude to write a first-person reflection from a persona, given a scenario's results (requires `ANTHROPIC_API_KEY`; not used by the core simulation)
+- `sim/team.py` — AI team: tasks, messages, meetings, and time costs
+- `sim/decisions.py` — joint decisions that need pooled information
+- `sim/claude_brain.py` — asks Claude for each persona's decisions
+- `experiments/run_team.py` — CLI: run the AI team under each policy and compare
+- `experiments/run_benchmark.py` — CLI: run every persona x policy combination and compare

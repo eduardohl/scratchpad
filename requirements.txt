@@ -1,0 +1,3 @@
+# The rule-based benchmark and the tests use only the Python standard library.
+# Needed for the AI team (experiments/run_team.py) and sim/llm_persona.py.
+anthropic>=2.24.0
