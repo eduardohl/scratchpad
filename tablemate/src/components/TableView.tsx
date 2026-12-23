@@ -50,6 +50,13 @@ export function TableView({ initial, onNewGame }: { initial: Session; onNewGame:
 
       <main className="wrap layout">
         <div className="stack">
+          {limit && (
+            <p className="banner" role="status">
+              {limit === "game-limit"
+                ? "This game used up its spending limit, so I've stopped chiming in. You can still ask me things."
+                : "Tablemate reached today's spending limit. It's back tomorrow; your game is saved."}
+            </p>
+          )}
           {phaseNotice && (
             <div className="notice" role="status">
               <span>
@@ -72,13 +79,6 @@ export function TableView({ initial, onNewGame }: { initial: Session; onNewGame:
           {speech.error && <p className="error">{speech.error}</p>}
           {speech.notice && <p className="banner">{speech.notice}</p>}
           {state.phase === "setup" && speech.engine === "cloud" && <RollCall session={session} listening={speech.listening} />}
-          {limit && (
-            <p className="banner" role="status">
-              {limit === "game-limit"
-                ? "This game used up its spending limit, so I've stopped chiming in. You can still ask me things."
-                : "Tablemate reached today's spending limit. It's back tomorrow; your game is saved."}
-            </p>
-          )}
           {apiError && <p className="error">{apiError}</p>}
           {!speech.supported && (
             <p className="banner">
