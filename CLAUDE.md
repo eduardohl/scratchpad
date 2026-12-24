@@ -16,7 +16,7 @@ Estimated from token counts at list price.
 
 | Date | Round | Cost |
 |---|---|---|
-| 2026-12-24 | False warnings, 12-team trial and 100-team run (in progress) | about $3.50 |
+| 2026-12-24 | False warnings, 12-team trial and 100-team run | about $3.50 |
 
 ## Project notes
 
