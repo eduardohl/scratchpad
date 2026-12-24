@@ -17,7 +17,7 @@ import anthropic
 
 from sim.claude_brain import DEFAULT_MODEL, ClaudeBrain
 from sim.profiles import PRESET_PROFILES
-from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, SHARING_NORM, TEAM_POLICIES, TeamPolicy, TeamSim, member_metrics, team_metrics
+from sim.team import HOURS_PER_DAY, MEETING_ROUNDS, SHARING_NORM, TEAM_POLICIES, WARNING_NORM, TeamPolicy, TeamSim, member_metrics, team_metrics
 
 
 def print_table(rows: list[dict], group_by: str) -> None:
@@ -37,6 +37,8 @@ def run_one(policy: TeamPolicy, seed: int, args: argparse.Namespace) -> tuple[li
     with open(args.out / f"{policy.name}-seed{seed}.jsonl", "w") as transcript:
         sim = TeamSim(
             PRESET_PROFILES[: args.team_size], policy, brain, args.days, seed, args.decisions_per_day,
+            personal_favorites=not args.no_favorites, points_at_opening=args.points_at_opening,
+            deal_breakers=args.deal_breakers,
             log=lambda event: transcript.write(json.dumps(event) + "\n"),
         )
         brain.team, brain.decisions = sim.team, sim.decisions
@@ -55,6 +57,10 @@ def main() -> None:
     parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--decisions-per-day", type=int, default=2, help="joint decisions the team has to make (0 for none)")
     parser.add_argument("--sharing-norm", action="store_true", help="teams agree to share every point before a joint decision")
+    parser.add_argument("--warning-norm", action="store_true", help="teams agree to believe warnings and recheck votes")
+    parser.add_argument("--no-favorites", action="store_true", help="easier decisions: nobody has a personal favorite")
+    parser.add_argument("--points-at-opening", action="store_true", help="easier decisions: everyone hears their points at once")
+    parser.add_argument("--deal-breakers", action="store_true", help="easier decisions: each wrong option breaks a rule that one person hears about")
     parser.add_argument("--team-size", type=int, default=4, choices=range(2, len(PRESET_PROFILES) + 1))
     parser.add_argument("--policies", nargs="+", choices=[p.name for p in TEAM_POLICIES], default=[p.name for p in TEAM_POLICIES])
     parser.add_argument("--model", default=DEFAULT_MODEL)
@@ -66,6 +72,8 @@ def main() -> None:
     policies = [p for p in TEAM_POLICIES if p.name in args.policies]
     if args.sharing_norm:
         policies = [replace(p, norm=p.norm + SHARING_NORM) for p in policies]
+    if args.warning_norm:
+        policies = [replace(p, norm=p.norm + WARNING_NORM) for p in policies]
     calls = sum(
         HOURS_PER_DAY + len(p.meeting_hours) * (MEETING_ROUNDS - 1) for p in policies
     ) * args.days * args.seeds * args.team_size

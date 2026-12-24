@@ -58,7 +58,13 @@ right, `team_hours_not_right` how many of the four hours passed without a
 majority for the best option, `team_decisions_none` the share where no option
 got a majority, and `team_private_points_shared` roughly how much of what only
 one person knew was passed on. Add `--sharing-norm` to test a team that agrees to
-share every point before voting. Use
+share every point before voting, and `--warning-norm` for one that agrees to
+believe teammates' warnings and recheck votes before the deadline.
+
+Small models get almost none of these right. To make them easier, add
+`--deal-breakers` (each wrong option breaks a company rule, which only one person
+hears about), `--no-favorites`, or `--points-at-opening`. With `--deal-breakers`
+the right answer no longer depends on how personas weigh the points. Use
 `--decisions-per-day 0` to leave these out.
 
 This makes paid API calls: the command above is about 800 calls, roughly
@@ -79,7 +85,13 @@ Limits when reading team results:
   everything and got every joint decision right; a small model's personas mostly
   kept points to themselves and got nearly all of them wrong. Only compare
   policies within one model.
-- Results vary between runs, so compare several seeds.
+- Sharing is not the same as using. With `--deal-breakers`, small-model personas
+  passed on almost every rule violation, but teammates often set it aside as
+  unverified and voted for the rule-breaking option anyway. `--warning-norm`
+  doubled the share of right decisions (36% to 78%, 25 seeds). Warnings are always
+  true here, so this doesn't show what believing a false one would cost.
+- Results vary between runs, so compare several seeds. With 30 seeds per policy,
+  a gap of 13 points in decisions right was still within noise.
 
 ### Run the tests
 
