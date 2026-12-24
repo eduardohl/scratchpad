@@ -9,6 +9,9 @@ option is the one with the most advantages minus disadvantages.
 With `deal_breakers`, each wrong option also breaks a company rule and only one
 person hears about it. The right answer then doesn't depend on how people weigh
 the points, only on whether those two speak up and the others listen.
+
+With `false_warnings`, half of the decisions also have someone hear that the best
+option breaks a rule, which is wrong, and someone else hear that it passed the check.
 """
 
 import random
@@ -50,6 +53,7 @@ class Decision:
     points: dict[str, list[tuple[int, str]]]  # member -> (hour heard, point)
     favorites: dict[str, str]  # member -> option that suits them personally; empty if nobody has one
     deal_breakers: bool = False
+    false_warning: bool = False  # someone wrongly hears that the best option breaks a rule
     votes: dict[str, str] = field(default_factory=dict)
     told: dict[str, str] = field(default_factory=dict)  # member -> everything they told others while open
     is_open: bool = False
@@ -92,8 +96,11 @@ def build_decisions(
     personal_favorites: bool = True,
     points_at_opening: bool = False,
     deal_breakers: bool = False,
+    false_warnings: bool = False,
 ) -> list[Decision]:
-    """The flags make decisions easier without changing anything else about them for the same `rng` seed."""
+    """For the same `rng` seed, the flags change nothing about the decisions except what they name."""
+    if false_warnings and not deal_breakers:
+        raise ValueError("False warnings need deal breakers")
     if per_day and len(names) < MIN_TEAM_SIZE:
         raise ValueError(f"Joint decisions need a team of at least {MIN_TEAM_SIZE}")
     if days * per_day > len(_SUBJECTS):
@@ -129,6 +136,14 @@ def build_decisions(
             wrong = [option for option in d.options if option != d.best]
             for name, option, rule in zip(rng.sample(names, 2), wrong, rng.sample(_DEAL_BREAKERS, 2)):
                 d.points[name].append((d.opens_at + rng.randint(0, LATEST_PRIVATE_POINT), f"{option} {rule}"))
+    if false_warnings:
+        for d in rng.sample(decisions, (len(decisions) + 1) // 2):
+            d.false_warning = True
+            used = {point.split(" ", 1)[1] for heard in d.points.values() for _, point in heard}
+            rule = rng.choice([r for r in _DEAL_BREAKERS if r not in used])
+            correction = f"passed the check, so it does not {rule.replace('breaks', 'break')}"
+            for name, claim in zip(rng.sample(names, 2), (rule, correction)):
+                d.points[name].append((d.opens_at + rng.randint(0, LATEST_PRIVATE_POINT), f"{d.best} {claim}"))
     if points_at_opening:
         for d in decisions:
             d.points = {name: [(d.opens_at, point) for _, point in heard] for name, heard in d.points.items()}

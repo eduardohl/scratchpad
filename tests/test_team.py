@@ -225,6 +225,33 @@ class TestDecisions(unittest.TestCase):
                 self.assertEqual(len({name for name, _, _ in found}), 2)
                 self.assertTrue(all(d.opens_at <= h < d.closes_at for _, _, h in found))
 
+    def test_false_warnings_hit_the_best_option_and_someone_else_can_correct_them(self):
+        names = ["Alex", "Sam", "Robin", "Kim"]
+        for seed in range(20):
+            plain = build_decisions(names, 2, HOURS_PER_DAY, 2, random.Random(seed), deal_breakers=True)
+            mixed = build_decisions(names, 2, HOURS_PER_DAY, 2, random.Random(seed), deal_breakers=True, false_warnings=True)
+            self.assertEqual(sum(d.false_warning for d in mixed), 2)
+            for p, d in zip(plain, mixed, strict=True):
+                added = [(name, point) for name in names for point in d.points[name] if point not in p.points[name]]
+                if not d.false_warning:
+                    self.assertEqual(added, [])
+                    continue
+                self.assertEqual(len({name for name, _ in added}), 2)
+                warning, correction = sorted((point for _, (_, point) in added), key=lambda text: "does not" in text)
+                rule = warning.removeprefix(f"{d.best} breaks ")
+                self.assertEqual(correction, f"{d.best} passed the check, so it does not break {rule}")
+                self.assertEqual(sum(rule in point for points in p.points.values() for _, point in points), 0)
+
+    def test_right_decisions_are_split_by_false_warning(self):
+        def vote_best(member, _):
+            return {"votes": [{"decision_id": d.id, "option": d.best} for d in sim.decisions if d.is_open and not d.false_warning]}
+
+        sim = TeamSim(PRESET_PROFILES[:4], ASYNC, ScriptedBrain(vote_best), 2, 0, deal_breakers=True, false_warnings=True)
+        sim.run()
+        result = team_metrics(sim.decisions)
+        self.assertEqual(result["team_right_without_false_warning"], 1)
+        self.assertEqual(result["team_right_with_false_warning"], 0)
+
     def test_nobody_is_told_a_favorite_when_there_are_none(self):
         log = []
         TeamSim(PRESET_PROFILES[:4], ASYNC, ScriptedBrain(lambda *_: {}), 1, 0, personal_favorites=False, log=log.append).run()

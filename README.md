@@ -64,7 +64,9 @@ believe teammates' warnings and recheck votes before the deadline.
 Small models get almost none of these right. To make them easier, add
 `--deal-breakers` (each wrong option breaks a company rule, which only one person
 hears about), `--no-favorites`, or `--points-at-opening`. With `--deal-breakers`
-the right answer no longer depends on how personas weigh the points. Use
+the right answer no longer depends on how personas weigh the points. Add
+`--false-warnings` to it to have someone wrongly hear, in half of the decisions,
+that the best option breaks a rule, while someone else can correct that. Use
 `--decisions-per-day 0` to leave these out.
 
 This makes paid API calls: the command above is about 800 calls, roughly
@@ -88,8 +90,9 @@ Limits when reading team results:
 - Sharing is not the same as using. With `--deal-breakers`, small-model personas
   passed on almost every rule violation, but teammates often set it aside as
   unverified and voted for the rule-breaking option anyway. `--warning-norm`
-  doubled the share of right decisions (36% to 78%, 25 seeds). Warnings are always
-  true here, so this doesn't show what believing a false one would cost.
+  doubled the share of right decisions (36% to 78%, 25 seeds). With
+  `--false-warnings` it still helped (14% to 45%), also in the decisions with a
+  false warning (15% to 43%), but people finished about a quarter fewer tasks.
 - Results vary between runs, so compare several seeds. With 30 seeds per policy,
   a gap of 13 points in decisions right was still within noise.
 
