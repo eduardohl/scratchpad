@@ -17,7 +17,7 @@ Estimated from token counts at list price.
 | Date | Round | Cost |
 |---|---|---|
 | 2026-12-24 | False warnings, 12-team trial and 100-team run | about $3.50 |
-| 2026-12-24 | Each half of the warning habit alone, 100 teams (in progress) | about $3.20 |
+| 2026-12-24 | Each half of the warning habit alone, 50 of 100 teams finished before the API credit ran out | about $1.50 |
 
 ## Project notes
 
