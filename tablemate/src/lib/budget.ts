@@ -23,8 +23,8 @@ function positive(value: string | undefined, fallback: number): number {
 
 export function limits(env: Record<string, string | undefined> = process.env): Limits {
   return {
-    gameUsd: positive(env.TABLEMATE_GAME_LIMIT_USD, 8),
-    dayUsd: positive(env.TABLEMATE_DAY_LIMIT_USD, 12),
+    gameUsd: positive(env.TABLEMATE_GAME_LIMIT_USD, 2),
+    dayUsd: positive(env.TABLEMATE_DAY_LIMIT_USD, 3),
     streamsPerDay: positive(env.TABLEMATE_STREAMS_PER_DAY, 30),
   };
 }

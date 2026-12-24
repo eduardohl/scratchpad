@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { uploadRulebook } from "@/lib/claude";
+import { uploadRulebook } from "@/lib/ai";
 import { checkAccess } from "../guard";
 import { errorResponse } from "../http";
 

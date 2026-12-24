@@ -15,9 +15,12 @@ const Utterance = z.object({
   speaker: z.string().max(40).optional(),
 });
 
+/** Ids our own upload route hands out; anything else could make the model fetch arbitrary content. */
+const UPLOADED = /^(file_[\w-]+|https:\/\/generativelanguage\.googleapis\.com\/v1beta\/files\/[\w-]+)$/;
+
 const Rulebook = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("none") }),
-  z.object({ kind: z.literal("file"), fileId: z.string().max(200), name: z.string().max(200) }),
+  z.object({ kind: z.literal("file"), fileId: z.string().max(200).regex(UPLOADED), name: z.string().max(200) }),
   z.object({ kind: z.literal("text"), text: z.string().max(400_000), name: z.string().max(200) }),
 ]);
 

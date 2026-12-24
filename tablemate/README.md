@@ -56,14 +56,14 @@ localStorage: session survives refresh            Claude API (@anthropic-ai/sdk)
 
 - `src/lib/gate.ts`: when to check and how loud to be (pure, tested)
 - `src/lib/prompts.ts`: persona, listener, answer and recap prompts
-- `src/lib/claude.ts`: all Claude calls (server-only)
+- `src/lib/ai.ts`: everything asked of a model (server-only); `src/lib/providers/`: the Gemini and Claude specifics
 - `src/hooks/useTable.ts`: the client orchestrator (transcript, listener loop, delivery into pauses)
 - `src/hooks/useTranscriber.ts`: picks the engine: Soniox (`useCloudSpeech.ts`, knows voices apart), else the browser's own recognition (`useSpeech.ts`)
 - `src/lib/voices.ts`: matches voices to players ("eu sou o Rafa")
 - `src/app/api/stt-token`: mints the single-use key the browser streams with; audio never passes through this server
 - `src/components/`: start screen, phase panels, companion feed
 
-The models are `claude-opus-5-5` for everything by default. The listener runs at `effort: "low"` and the playbook at `medium`. Requests opt into server-side refusal fallbacks (`fallbacks: "default"`). To trade some quality for cost, point the listener at a cheaper model with `TABLEMATE_LISTENER_MODEL`.
+Tablemate runs on Gemini or Claude (`src/lib/providers/`), depending on which key is set; Gemini wins if both are. With Gemini, `gemini-3.5-flash-lite` listens and `gemini-3.8-flash` answers and prepares games. With Claude, `claude-opus-5-5` does everything. Override with `TABLEMATE_LISTENER_MODEL` and `TABLEMATE_ANSWER_MODEL`. **All eval results so far are for Claude; Gemini hasn't been scored yet.**
 
 ## Running it
 
@@ -79,13 +79,13 @@ npm run gamenight            # synthesize a noisy pt-BR game night (ElevenLabs)
 npm run bakeoff              # compare speech-to-text providers on it
 ```
 
-Keys (set as environment variables, never in code): `SONIOX_API_KEY` (live transcription; without it the app falls back to the browser's), `ANTHROPIC_API_KEY` (app and evals; in Claude Code cloud sessions, where that name is reserved, use `TABLEMATE_ANTHROPIC_API_KEY` or `CUSTOM_ANTHROPIC_API_KEY`), `ELEVENLABS_API_KEY` (synthetic game night, and later Tablemate's voice), `ASSEMBLYAI_API_KEY` (bake-off only).
+Keys (set as environment variables, never in code): `SONIOX_API_KEY` (live transcription; without it the app falls back to the browser's), `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (app and evals; `GOOGLEAI_API_KEY` works too; in Claude Code cloud sessions, where that name is reserved, use `TABLEMATE_ANTHROPIC_API_KEY` or `CUSTOM_ANTHROPIC_API_KEY`), `ELEVENLABS_API_KEY` (synthetic game night, and later Tablemate's voice), `ASSEMBLYAI_API_KEY` (bake-off only).
 
 The roadmap and milestone status are in [PLAN.md](PLAN.md).
 
 The mic needs `localhost` or HTTPS. Put a phone or tablet in the middle of the table.
 
-**Cost.** In testing, each listener check cost about $0.007 once the playbook was cached, and dense talk triggered around 300 checks an hour: roughly $2 per hour of lively play. A full game may differ; the counters record the real figure.
+**Cost.** Dense talk triggers around 300 listener checks an hour. With Claude Opus that measured about $2 an hour; with Gemini Flash-Lite it should be $0.30–0.70 (from token counts, not yet measured).
 
 ## Putting it online
 
@@ -93,7 +93,7 @@ Every API route requires the access code (`TABLEMATE_ACCESS_CODE`), and every Cl
 
 - Each call sets aside an estimate and then records its real cost, so simultaneous requests can't slip past a cap. A cap can still be overshot slightly when a call costs more than its estimate, mostly with very long rulebooks.
 - The per-game limit trusts the game id the browser sends. It stops a runaway game, not a determined friend; the daily limit is the real ceiling.
-- Transcription is limited by streams per day, not dollars. Keep autopay off at Soniox, and set a monthly limit in the Anthropic Console, as the final backstop.
+- Transcription is limited by streams per day, not dollars. Keep autopay off at Soniox, and set a monthly limit with your AI provider, as the final backstop.
 - `TEST_DATABASE_URL=postgres://… npm test` also runs the counter tests against a real database.
 
 ## Known limits / next steps

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { z } from "zod";
-import { describeError } from "@/lib/claude";
+import { describeError } from "@/lib/ai";
 
 export async function readJson<T>(req: Request, schema: z.ZodType<T>): Promise<{ data: T } | { error: NextResponse }> {
   let body: unknown;

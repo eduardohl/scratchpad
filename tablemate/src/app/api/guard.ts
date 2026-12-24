@@ -1,6 +1,6 @@
 // Every API route goes through here: first the access code, then (for paid calls) the budget.
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { wasRejected } from "@/lib/ai";
 import { ACCESS_COOKIE, accessMode, passIsValid } from "@/lib/access";
 import { hold, limits } from "@/lib/budget";
 import type { Hold, PaidCall } from "@/lib/budget";
@@ -64,8 +64,7 @@ export async function settle(h: OpenHold, usage: CallUsage, model: string): Prom
   await h.settle(chargeUsd(usage, model)).catch((err) => console.error("Couldn't record spending", err));
 }
 
-/** Release the money for a call Claude rejected outright. Anything ambiguous keeps the estimate. */
+/** Release the money for a call the AI provider rejected outright. Anything ambiguous keeps the estimate. */
 export async function release(h: OpenHold, err: unknown): Promise<void> {
-  const rejected = err instanceof Anthropic.APIError && typeof err.status === "number" && err.status >= 400;
-  if (rejected) await h.settle(0).catch((e) => console.error("Couldn't release budget", e));
+  if (wasRejected(err)) await h.settle(0).catch((e) => console.error("Couldn't release budget", e));
 }

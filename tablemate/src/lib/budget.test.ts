@@ -77,7 +77,7 @@ describe("settings", () => {
     expect(budgetDay(Date.parse("2026-12-24T10:00:00Z"))).toBe("2026-12-24");
   });
   it("refuses a mistyped limit instead of ignoring it", () => {
-    expect(limits({}).dayUsd).toBe(12);
+    expect(limits({}).dayUsd).toBe(3);
     expect(limits({ TABLEMATE_DAY_LIMIT_USD: "0" }).dayUsd).toBe(0);
     expect(() => limits({ TABLEMATE_DAY_LIMIT_USD: "dez" })).toThrow();
   });

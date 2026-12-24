@@ -1,4 +1,4 @@
-// What a Claude call costs, from its reported token usage.
+// What an AI call costs, from its reported token usage.
 
 export interface CallUsage {
   input: number;
@@ -12,6 +12,10 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number 
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.2 },
   "claude-haiku-4-5": { input: 1, output: 5, cacheRead: 0.1 },
+  "gemini-3.5-flash-lite": { input: 0.3, output: 2.5, cacheRead: 0.03 },
+  "gemini-3.1-flash-lite": { input: 0.25, output: 1.5, cacheRead: 0.025 },
+  // List price from January 2027; it's half this until then.
+  "gemini-3.8-flash": { input: 1.5, output: 7.5, cacheRead: 0.15 },
 };
 
 /** Null when we don't know the model's price. */

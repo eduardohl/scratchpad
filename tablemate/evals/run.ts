@@ -1,21 +1,22 @@
 // Eval runner. Usage (from tablemate/):
 //   npm run eval                      free dry run: validates scripts, counts listener checks, estimates cost
-//   npm run eval -- --yes             live run against Claude (spends money; needs ANTHROPIC_API_KEY)
+//   npm run eval -- --yes             live run (spends money; needs GEMINI_API_KEY or ANTHROPIC_API_KEY)
 // Options:
 //   --only catan,azul                 run scripts whose id contains any of these
 //   --repeat 3                        run each script N times (model output varies)
 //   --brisk                           rapid-fire talk with almost no pauses, like a loud table
 //   --no-speakers                     hide speaker names, as with browser speech recognition
-//   --no-grade                        skip the Claude grader (time-matching only)
+//   --no-grade                        skip the model grader (time-matching only)
 //   --refresh-briefs                  regenerate cached game playbooks
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { hasAnthropicCredentials } from "../src/lib/anthropic-client";
-import { LISTENER_MODEL, listen, listenPrompt, prepareGame } from "../src/lib/claude";
+import { googleKey } from "../src/lib/providers/google";
+import { LISTENER_MODEL, listen, listenPrompt, prepareGame } from "../src/lib/ai";
 import type { GameBrief, GameConfig, ListenResult } from "../src/lib/types";
-import { claudeGrader, GRADER_MODEL } from "./grade";
+import { modelGrader, GRADER_MODEL } from "./grade";
 import { BRISK_PAUSE, loadScripts } from "./script";
 import type { Script } from "./script";
 import { costUsd } from "../src/lib/pricing";
@@ -110,12 +111,10 @@ function dryListener(placeholder: boolean): Listener {
   let first = true;
   return async (req) => {
     const prompt = listenPrompt(req);
-    const blocks = prompt.content.map((b) =>
-      b.type === "text" ? b.text : b.type === "document" && b.source.type === "text" ? b.source.data : "",
-    );
-    const prefix = approxTokens(prompt.system) + blocks.slice(0, -1).reduce((a, t) => a + approxTokens(t), 0) +
-      (placeholder ? PLACEHOLDER_PLAYBOOK_TOKENS : 0);
-    const volatile = approxTokens(blocks.at(-1) ?? "");
+    const rulebook = prompt.rulebook.kind === "text" ? prompt.rulebook.text : "";
+    const prefix =
+      approxTokens(prompt.system) + approxTokens(rulebook) + approxTokens(prompt.stable) + (placeholder ? PLACEHOLDER_PLAYBOOK_TOKENS : 0);
+    const volatile = approxTokens(prompt.volatile);
     const usage = first
       ? { input: volatile, cacheWrite: prefix, cacheRead: 0, output: EST_OUTPUT_TOKENS }
       : { input: volatile, cacheWrite: 0, cacheRead: prefix, output: EST_OUTPUT_TOKENS };
@@ -173,8 +172,9 @@ async function main() {
   const dry = summarize(dryScores, scripts);
   const listenCost = (costUsd(dry.usage, LISTENER_MODEL) ?? 0) * repeat;
   const required = dryScores.reduce((a, s) => a + s.required.length, 0);
-  const gradeCost = !flag("no-grade") ? required * repeat * 1.3 * 0.03 : 0; // ~1 graded message per expectation, plus some extras
-  const briefCost = missingBriefs * 0.15;
+  const pricey = LISTENER_MODEL.startsWith("claude-opus");
+  const gradeCost = !flag("no-grade") ? required * repeat * 1.3 * (pricey ? 0.03 : 0.01) : 0; // ~1 graded message per expectation, plus some extras
+  const briefCost = missingBriefs * (pricey ? 0.15 : 0.04);
   const total = listenCost + gradeCost + briefCost;
 
   console.log(`\nListener checks: ${dryScores.reduce((a, s) => a + s.checks, 0)} per pass (${Math.round(dry.checksPerHour)}/hour of talk)`);
@@ -186,15 +186,15 @@ async function main() {
   console.log("Estimates use rough token counts; the live report shows actual usage.");
 
   if (!live) {
-    console.log("\nDry run only. Re-run with --yes to call Claude.");
+    console.log("\nDry run only. Re-run with --yes to call the model.");
     return;
   }
-  if (!hasAnthropicCredentials()) {
-    throw new Error("Set ANTHROPIC_API_KEY (or TABLEMATE_ANTHROPIC_API_KEY in Claude Code cloud sessions) to run live.");
+  if (LISTENER_MODEL.startsWith("gemini") ? !googleKey() : !hasAnthropicCredentials()) {
+    throw new Error("Set GEMINI_API_KEY, or ANTHROPIC_API_KEY (TABLEMATE_ANTHROPIC_API_KEY in Claude Code cloud sessions), to run live.");
   }
 
   const listener: Listener = (req) => listen(req);
-  const grader = grade ? claudeGrader() : trustingGrader;
+  const grader = grade ? modelGrader() : trustingGrader;
   const scores: ScriptScore[] = [];
   const runScripts: Script[] = [];
   console.log("");

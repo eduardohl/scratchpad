@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { DeclinedError, prepareGame } from "@/lib/claude";
+import { DeclinedError, prepareGame } from "@/lib/ai";
 import { GameConfigSchema } from "@/lib/requests";
 import { checkAccess, openHold, release, settle } from "../guard";
 import { errorResponse, readJson } from "../http";

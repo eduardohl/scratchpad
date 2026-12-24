@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listen } from "@/lib/claude";
+import { listen } from "@/lib/ai";
 import { ListenRequestSchema } from "@/lib/requests";
 import { checkAccess, openHold, release, settle } from "../guard";
 import { errorResponse, readJson } from "../http";
