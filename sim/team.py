@@ -182,6 +182,8 @@ def _level(x: float) -> str:
 
 def persona_prompt(member: Member, team: list[Member], policy: TeamPolicy, decisions: list[Decision]) -> str:
     rule = " An option that breaks a company rule can't be used." if any(d.deal_breakers for d in decisions) else ""
+    if any(d.false_warning for d in decisions):
+        rule += " What people hear about broken rules is sometimes mistaken."
     p = member.profile
     traits = "\n".join(
         f"- {t}: {_level(getattr(p, t))}"
@@ -268,13 +270,14 @@ class TeamSim:
         personal_favorites: bool = True,
         points_at_opening: bool = False,
         deal_breakers: bool = False,
+        false_warnings: bool = False,
         log: Callable[[dict], None] = lambda event: None,
     ):
         self.team = build_team(profiles, days, random.Random(seed))
         # Separate randomness, so the tasks stay the same with or without joint decisions.
         self.decisions = build_decisions(
             [m.name for m in self.team], days, HOURS_PER_DAY, decisions_per_day, random.Random(f"decisions-{seed}"),
-            personal_favorites, points_at_opening, deal_breakers,
+            personal_favorites, points_at_opening, deal_breakers, false_warnings,
         )
         self.policy = policy
         self.brain = brain
@@ -450,12 +453,18 @@ class TeamSim:
 def team_metrics(decisions: list[Decision]) -> dict[str, float]:
     if not decisions:
         return {}
-    return {
+    metrics = {
         "team_decisions_right": sum(d.chosen == d.best for d in decisions) / len(decisions),
         "team_private_points_shared": sum(d.private_points_shared for d in decisions) / len(decisions),
         "team_hours_not_right": sum(d.hours_not_right for d in decisions) / len(decisions),
         "team_decisions_none": sum(d.chosen is None for d in decisions) / len(decisions),
     }
+    misled = [d.chosen == d.best for d in decisions if d.false_warning]
+    others = [d.chosen == d.best for d in decisions if not d.false_warning]
+    if misled and others:
+        metrics["team_right_with_false_warning"] = sum(misled) / len(misled)
+        metrics["team_right_without_false_warning"] = sum(others) / len(others)
+    return metrics
 
 
 def member_metrics(member: Member) -> dict[str, float]:

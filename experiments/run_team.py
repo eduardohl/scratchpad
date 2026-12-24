@@ -38,7 +38,7 @@ def run_one(policy: TeamPolicy, seed: int, args: argparse.Namespace) -> tuple[li
         sim = TeamSim(
             PRESET_PROFILES[: args.team_size], policy, brain, args.days, seed, args.decisions_per_day,
             personal_favorites=not args.no_favorites, points_at_opening=args.points_at_opening,
-            deal_breakers=args.deal_breakers,
+            deal_breakers=args.deal_breakers, false_warnings=args.false_warnings,
             log=lambda event: transcript.write(json.dumps(event) + "\n"),
         )
         brain.team, brain.decisions = sim.team, sim.decisions
@@ -61,6 +61,7 @@ def main() -> None:
     parser.add_argument("--no-favorites", action="store_true", help="easier decisions: nobody has a personal favorite")
     parser.add_argument("--points-at-opening", action="store_true", help="easier decisions: everyone hears their points at once")
     parser.add_argument("--deal-breakers", action="store_true", help="easier decisions: each wrong option breaks a rule that one person hears about")
+    parser.add_argument("--false-warnings", action="store_true", help="with --deal-breakers: half of the decisions also have a wrong warning about the best option")
     parser.add_argument("--team-size", type=int, default=4, choices=range(2, len(PRESET_PROFILES) + 1))
     parser.add_argument("--policies", nargs="+", choices=[p.name for p in TEAM_POLICIES], default=[p.name for p in TEAM_POLICIES])
     parser.add_argument("--model", default=DEFAULT_MODEL)
@@ -68,6 +69,8 @@ def main() -> None:
     parser.add_argument("--parallel", type=int, default=3, help="runs at once; each makes up to one request per person")
     parser.add_argument("--out", type=Path, default=Path("runs"), help="directory for transcripts and the results CSV")
     args = parser.parse_args()
+    if args.false_warnings and not args.deal_breakers:
+        parser.error("--false-warnings needs --deal-breakers")
 
     policies = [p for p in TEAM_POLICIES if p.name in args.policies]
     if args.sharing_norm:
