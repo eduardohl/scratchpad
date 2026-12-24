@@ -59,7 +59,8 @@ majority for the best option, `team_decisions_none` the share where no option
 got a majority, and `team_private_points_shared` roughly how much of what only
 one person knew was passed on. Add `--sharing-norm` to test a team that agrees to
 share every point before voting, and `--warning-norm` for one that agrees to
-believe teammates' warnings and recheck votes before the deadline.
+believe teammates' warnings and recheck votes before the deadline
+(`--warning-norm believe` or `--warning-norm recheck` for only one of the two).
 
 Small models get almost none of these right. To make them easier, add
 `--deal-breakers` (each wrong option breaks a company rule, which only one person
