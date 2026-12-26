@@ -59,10 +59,12 @@ SHARING_NORM = (
     " The team has agreed that before a joint decision, everyone tells the others every point they have heard, "
     "also points against their own favorite."
 )
-WARNING_NORM = (
-    " The team has agreed to treat a teammate's warning about an option as true unless someone disproves it, "
-    "and that everyone rechecks their vote before a joint decision closes."
-)
+_BELIEVE = " The team has agreed to treat a teammate's warning about an option as true unless someone disproves it"
+WARNING_NORMS = {
+    "both": f"{_BELIEVE}, and that everyone rechecks their vote before a joint decision closes.",
+    "believe": f"{_BELIEVE}.",
+    "recheck": " The team has agreed that everyone rechecks their vote before a joint decision closes.",
+}
 
 
 @dataclass

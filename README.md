@@ -59,7 +59,8 @@ majority for the best option, `team_decisions_none` the share where no option
 got a majority, and `team_private_points_shared` roughly how much of what only
 one person knew was passed on. Add `--sharing-norm` to test a team that agrees to
 share every point before voting, and `--warning-norm` for one that agrees to
-believe teammates' warnings and recheck votes before the deadline.
+believe teammates' warnings and recheck votes before the deadline
+(`--warning-norm believe` or `--warning-norm recheck` for only one of the two).
 
 Small models get almost none of these right. To make them easier, add
 `--deal-breakers` (each wrong option breaks a company rule, which only one person
@@ -74,6 +75,28 @@ $10 at the default model's list price in December 2026. A small model costs a
 fraction of that (`--model`), which allows many more seeds. Use `--days 1 --seeds 1
 --team-size 3` for a cheap try, and `--parallel 1` if you hit rate limits. Every
 decision is saved in `runs/*.jsonl`, and per-person results in `runs/results.csv`.
+
+#### Free runs, without an API key
+
+```
+python3 -m experiments.run_team --free --seeds 25 --sharing-norm --deal-breakers --no-favorites
+```
+
+`--free` makes no API calls. Personas follow habits learned from about 260
+recorded small-model runs: how often they read, share, vote, and believe a
+warning. `--warning-norm` and `--false-warnings` can be added. Checked on
+recordings it was not fitted on (share of decisions right). The design was adjusted
+a few times against the same check, so expect it to do somewhat worse elsewhere:
+
+| | Real | Free |
+|---|---|---|
+| Effect of the warning norm, all warnings true | +32 to +49 points | +34 to +39 |
+| Effect of the warning norm, some warnings false | +25 to +31 points | +19 to +22 |
+| Async-Default minus Sync-Heavy, four settings | -12 to +17 points | -7 to -2 |
+
+So use it to explore and to try out changes to the code, not to compare meeting
+schedules. It finishes too few tasks and can't show how personas would react to a
+rule that was never recorded. `experiments/learn_habits.py` learns from new recordings.
 
 Limits when reading team results:
 
@@ -113,6 +136,8 @@ python3 -m unittest discover -s tests -v
 - `sim/llm_persona.py` — optional: ask Claude to write a first-person reflection from a persona, given a scenario's results (requires `ANTHROPIC_API_KEY`; not used by the core simulation)
 - `sim/team.py` — AI team: tasks, messages, meetings, and time costs
 - `sim/decisions.py` — joint decisions that need pooled information
+- `sim/learned_brain.py` — free stand-in for Claude, using `sim/learned_habits.json`
+- `experiments/learn_habits.py` — learns those habits from recorded runs
 - `sim/claude_brain.py` — asks Claude for each persona's decisions
 - `experiments/run_team.py` — CLI: run the AI team under each policy and compare
 - `experiments/run_benchmark.py` — CLI: run every persona x policy combination and compare
