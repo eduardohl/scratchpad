@@ -23,6 +23,10 @@ Estimated from token counts at list price.
 
 - Tests: `python3 -m unittest discover -s tests` (offline, free).
 - `experiments/run_team.py` makes paid calls, see the rule above. Keep to about 36 requests at once.
+- Keep paid tests small: one policy, one question, 12 task sets per group with the
+  small model (about $0.75). Going by earlier recordings, that finds an effect of 30
+  points or more about 85% of the time. Try the free options first: `--free`, or
+  analyzing recorded runs.
 - Never commit or print API keys. They belong in environment variables.
 - Choose difficulty settings in small trials on separate seeds, by scores pooled
   over the groups being compared. Fix the main question before the full run.

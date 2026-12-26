@@ -8,12 +8,11 @@ import anthropic
 from sim.decisions import Decision
 from sim.team import Member, TeamPolicy, decision_schema, persona_prompt
 
-DEFAULT_MODEL = "claude-opus-5-6"
 MAX_ATTEMPTS = 3
 
 
 class ClaudeBrain:
-    def __init__(self, policy: TeamPolicy, model: str = DEFAULT_MODEL, effort: str = "low"):
+    def __init__(self, policy: TeamPolicy, model: str, effort: str = "low"):
         self.client = anthropic.Anthropic(max_retries=8)
         self.policy = policy
         self.model = model

@@ -1,7 +1,10 @@
+import json
 import random
 import unittest
+from collections import defaultdict
 
 from sim.decisions import _ADVANTAGES, OPEN_HOURS, build_decisions
+from sim.learned_brain import HABITS_FILE, LearnedBrain, Recorder, states
 from sim.profiles import PRESET_PROFILES
 from sim.team import (
     HOURS_PER_DAY,
@@ -251,6 +254,31 @@ class TestDecisions(unittest.TestCase):
         result = team_metrics(sim.decisions)
         self.assertEqual(result["team_right_without_false_warning"], 1)
         self.assertEqual(result["team_right_with_false_warning"], 0)
+
+    def test_habits_can_be_learned_back_from_a_free_run(self):
+        habits = json.loads(HABITS_FILE.read_text())["both/mixed"]
+        flags = {"personal_favorites": False, "deal_breakers": True, "false_warnings": True}
+
+        def play(brain, log=lambda event: None):
+            sim = TeamSim(PRESET_PROFILES[:4], ASYNC, brain, 2, 0, log=log, **flags)
+            brain.team, brain.decisions = sim.team, sim.decisions
+            sim.run()
+            return sim
+
+        log = []
+        original = play(LearnedBrain(habits, 0), log.append)
+        counts, choices = defaultdict(lambda: [0, 0]), defaultdict(int)
+        replayed = play(Recorder(log, counts, choices))
+        self.assertEqual([d.votes for d in original.decisions], [d.votes for d in replayed.decisions])
+        self.assertEqual(sum(choices.values()), sum(len(e["decision"]["votes"]) for e in log))
+        self.assertTrue(all(happened <= possible for happened, possible in counts.values()))
+
+    def test_warnings_and_corrections_are_told_apart(self):
+        warning, correction = "Hazel breaks our safety rules", "Hazel passed the check, so it does not break our safety rules"
+        self.assertTrue(states("I heard Hazel breaks the safety rules.", warning))
+        self.assertFalse(states("Hazel breaks privacy rules. Cedar breaks safety rules.", warning))
+        self.assertTrue(states("Good news: Hazel passed the safety check.", correction))
+        self.assertFalse(states("Good news: Hazel passed the safety check.", warning))
 
     def test_nobody_is_told_a_favorite_when_there_are_none(self):
         log = []
