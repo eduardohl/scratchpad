@@ -33,6 +33,12 @@ export const GameBriefSchema = z.object({
     ),
 });
 
+/** The expert's verdict on something the listener wants to say. */
+export const ReviewSchema = z.object({
+  send: z.boolean(),
+  message: z.string().describe("The final message for the table. Empty when send is false."),
+});
+
 export const ListenResultSchema = z.object({
   state: z.object({
     phase: z.enum(PHASES).nullable().describe("Set only if the table has clearly moved to a new phase."),
@@ -51,4 +57,14 @@ export const ListenResultSchema = z.object({
     message: z.string().describe("What to say. Empty when speak is false. At most two short sentences."),
     topicKey: z.string().describe("Short kebab-case key for the topic, e.g. robber-placement."),
   }),
+});
+
+/** What the listener actually fills in. Naming the rule before judging makes small models far more observant. */
+export const ListenOutputSchema = z.object({
+  ruleCheck: z
+    .string()
+    .describe(
+      "First, in under 40 words: what did players just do or decide in the NEW lines, which rule governs it, and did they follow it? Name anything required that nobody mentioned doing. Write 'just chatting' if there was no play.",
+    ),
+  ...ListenResultSchema.shape,
 });

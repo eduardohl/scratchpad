@@ -7,7 +7,9 @@ import {
   LISTEN_SYSTEM,
   PREPARE_SYSTEM,
   RECAP_SYSTEM,
+  REVIEW_SYSTEM,
   languageText,
+  listeningText,
   playbookText,
   stateText,
   transcriptText,
@@ -16,7 +18,7 @@ import type { CallUsage } from "./pricing";
 import { anthropic } from "./providers/anthropic";
 import { google, googleKey } from "./providers/google";
 import type { Metered, Prompt, Provider } from "./providers/types";
-import { GameBriefSchema, ListenResultSchema } from "./schemas";
+import { GameBriefSchema, ListenOutputSchema, ReviewSchema } from "./schemas";
 import type { AskRequest, GameBrief, GameConfig, ListenRequest, ListenResult } from "./types";
 
 // Gemini when there's a key for it, since it costs far less to have listening all evening.
@@ -54,7 +56,7 @@ Game: ${config.gameName}
 Players (${config.players.length}): ${config.players.join(", ")}
 Table experience: ${config.experience}
 ${languageText(config)}
-Write the playbook's text in the table's language. For watchWords, list the words this table will actually say: in Portuguese AND the English game terms they use (e.g. "ladrão", "robber", "banco", "porto"), lower-case.
+Write the playbook's text in the table's language, without naming the players, so it can be reused. For watchWords, list the words this table will actually say: in Portuguese AND the English game terms they use (e.g. "ladrão", "robber", "banco", "porto"), lower-case.
 ${config.rulebook.kind === "none" ? "No rulebook provided; rely on what you know and be honest about gaps." : "The rulebook is attached above; follow it."}`,
     },
     GameBriefSchema,
@@ -89,27 +91,62 @@ ${transcriptText(req.earlier, start)}
 
 NEW SINCE YOUR LAST LOOK (judge this):
 ${transcriptText(req.recent, start)}`;
-  return { system: LISTEN_SYSTEM, rulebook: req.config.rulebook, stable: playbookText(req.config, req.brief), volatile };
+  return { system: LISTEN_SYSTEM, rulebook: req.config.rulebook, stable: listeningText(req.config, req.brief, req.state.phase), volatile };
 }
 
-export async function listen(req: ListenRequest): Promise<Metered<ListenResult>> {
-  const { result: out, ...metered } = await providerFor(LISTENER_MODEL).structured(listenPrompt(req), ListenResultSchema, {
+export interface Listened extends Metered<ListenResult> {
+  /** The expert's second look, when there was something worth checking. */
+  review: Omit<Metered<unknown>, "result"> | null;
+}
+
+/**
+ * A cheap model follows the whole evening; a stronger one is asked only when it wants to
+ * speak. Most checks end in silence, so this buys the expert's judgment for a few calls an hour.
+ */
+export async function listen(req: ListenRequest): Promise<Listened> {
+  const { result: out, ...metered } = await providerFor(LISTENER_MODEL).structured(listenPrompt(req), ListenOutputSchema, {
     model: LISTENER_MODEL,
     effort: "low",
     maxTokens: 4000,
   });
-  if (!out) {
-    return {
-      result: {
-        state: { phase: null, round: null, activePlayer: null, completedSetupStepIds: [], logEntries: [] },
-        intervention: SILENT,
-      },
-      ...metered,
-    };
+  const state = out?.state ?? { phase: null, round: null, activePlayer: null, completedSetupStepIds: [], logEntries: [] };
+  const silent = { result: { state, intervention: SILENT }, ...metered, review: null };
+  if (!out?.intervention.speak || !out.intervention.message.trim()) return silent;
+
+  const iv = out.intervention;
+  // Don't pay to review what the app would hold back anyway.
+  if (req.recentTopics.includes(iv.topicKey) || (iv.kind === "tip" && req.presence !== "guide")) return silent;
+  if (LISTENER_MODEL === ANSWER_MODEL) {
+    iv.confidence = Math.min(1, Math.max(0, iv.confidence));
+    return { result: { state, intervention: iv }, ...metered, review: null };
   }
-  out.intervention.confidence = Math.min(1, Math.max(0, out.intervention.confidence));
-  if (!out.intervention.speak) out.intervention = { ...SILENT };
-  return { result: out, ...metered };
+
+  const { result: verdict, ...review } = await providerFor(ANSWER_MODEL)
+    .structured(reviewPrompt(req, iv), ReviewSchema, { model: ANSWER_MODEL, effort: "low", maxTokens: 3000 })
+    .catch((err: unknown) => {
+      console.error("Review failed; staying quiet", err);
+      return { result: null, usage: null, model: ANSWER_MODEL };
+    });
+  const cost = review.usage && { usage: review.usage, model: review.model };
+  if (!verdict?.send || !verdict.message.trim()) return { ...silent, review: cost };
+  return {
+    result: { state, intervention: { ...iv, message: verdict.message.trim(), confidence: 0.9 } },
+    ...metered,
+    review: cost,
+  };
+}
+
+function reviewPrompt(req: ListenRequest, iv: ListenResult["intervention"]): Prompt {
+  const { volatile } = listenPrompt(req);
+  return {
+    system: REVIEW_SYSTEM,
+    rulebook: req.config.rulebook,
+    stable: playbookText(req.config, req.brief),
+    volatile: `${volatile}
+
+YOUR COLLEAGUE WANTS TO SAY (${iv.kind}, ${iv.urgency} urgency):
+${iv.message}`,
+  };
 }
 
 /** Streams a spoken-style answer (or the end-of-game recap) as plain text. */

@@ -121,12 +121,12 @@ describe("shouldCheck", () => {
     const pending = [u("seven robber time", 98_000)];
     const base = { pending, lastSpeechAt: 98_000, watchWords: ["robber"] };
     expect(shouldCheck(checkCtx({ ...base, lastCheckAt: 90_000 })).check).toBe(false);
-    expect(shouldCheck(checkCtx({ ...base, lastCheckAt: 80_000 })).check).toBe(true);
+    expect(shouldCheck(checkCtx({ ...base, lastCheckAt: 74_000 })).check).toBe(true);
   });
   it("glances at a busy table with no cues", () => {
     const pending = ["pizza", "ha", "ok", "nice", "go"].map((t, i) => u(t, 90_000 + i * 1000));
     expect(shouldCheck(checkCtx({ pending, lastSpeechAt: 94_000, lastCheckAt: 85_000 })).check).toBe(false);
-    expect(shouldCheck(checkCtx({ pending, lastSpeechAt: 94_000, lastCheckAt: 75_000 })).check).toBe(true);
+    expect(shouldCheck(checkCtx({ pending, lastSpeechAt: 94_000, lastCheckAt: 74_000 })).check).toBe(true);
   });
   it("ignores banter until the sweep interval", () => {
     const pending = [u("pizza", 95_000), u("ha", 96_000)];

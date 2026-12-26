@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   const budget = await openHold(req, "ask");
   if (budget instanceof Response) return budget;
   try {
-    return new Response(await ask(body.data, (usage, model) => settle(budget, usage, model)), {
+    return new Response(await ask(body.data, (usage, model) => settle(budget, { usage, model })), {
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });
   } catch (err) {

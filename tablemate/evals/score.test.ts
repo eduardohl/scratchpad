@@ -60,7 +60,7 @@ describe("scoreScript", () => {
     const s = await scoreScript(
       script,
       sim([
-        { type: "check", at: at(speakAt - 2), reason: "cue", usage },
+        { type: "check", at: at(speakAt - 2), reason: "cue", usage, review: false, proposed: "" },
         { type: "surfaced", at: at(speakAt), item: item("bank trades are 4:1") },
       ]),
       trustingGrader,

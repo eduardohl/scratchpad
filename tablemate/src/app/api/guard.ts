@@ -60,8 +60,9 @@ export async function openHold(req: Request, call: PaidCall): Promise<OpenHold |
 }
 
 /** Record the real cost. The answer already exists, so a bookkeeping failure only gets logged. */
-export async function settle(h: OpenHold, usage: CallUsage, model: string): Promise<void> {
-  await h.settle(chargeUsd(usage, model)).catch((err) => console.error("Couldn't record spending", err));
+export async function settle(h: OpenHold, ...calls: { usage: CallUsage; model: string }[]): Promise<void> {
+  const total = calls.reduce((sum, c) => sum + chargeUsd(c.usage, c.model), 0);
+  await h.settle(total).catch((err) => console.error("Couldn't record spending", err));
 }
 
 /** Release the money for a call the AI provider rejected outright. Anything ambiguous keeps the estimate. */

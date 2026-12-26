@@ -43,6 +43,15 @@
 | `--brisk` pace, after cards stopped waiting for silence | 86% (30/35) | 88% (30/34) | 0 |
 | Both paces, current code | **incomplete**: API credit ran out (48 of 56 finished scripts passed) | | |
 
+**Gemini, two-tier** (Flash-Lite listens, Flash reviews; `--brisk`; matched by timing and read by hand rather than graded):
+
+| Run | Wanted | Caught | Wrong rulings |
+|---|---|---|---|
+| All 36 scripts | 100% (24/24) | 71% (24/34) | 0 |
+| Then with the listener naming the rule first, re-run on the misses and stay-quiet scripts only | 100% (7/7) | 4 of the 8 fully missed scripts now caught | 0 |
+
+The final version hasn't had a complete run. Remaining misses are the listener not noticing, e.g. nobody discarding on a 7 in Portuguese.
+
 Known open issues: after an early heads-up it sometimes repeats the same rule when the table breaks it anyway; in the Codenames script it focuses on the spymaster talking and misses the guess limit.
 
 **Findings so far (dry run, no model calls):** the original gate only got 13 of 16 planted moments to the listener in time. Quiet rule errors without a cue phrase, and round transitions, waited for the 60 s routine sweep. Two fixes brought it to 16/16: a busy-table sweep (5+ new lines and 20 s since the last check) and round-transition cues. Game-specific watch words from the playbook should add headroom in live runs. Cost: about 3 extra checks per pass.

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { newSession } from "@/hooks/useTable";
 import type { Session } from "@/hooks/useTable";
 import { post } from "@/lib/api";
+import { saveBrief, savedBrief } from "@/lib/library";
 import type { Experience, GameBrief, GameConfig, Presence, RulebookRef, TableLanguage } from "@/lib/types";
 
 export const DEFAULT_WAKE_WORDS = ["tablemate", "table mate", "hey table"];
@@ -64,8 +65,12 @@ export function StartScreen({ onReady }: { onReady: (s: Session) => void }) {
 
       const config: GameConfig = { gameName: gameName.trim(), players: roster, experience, rulebook, language };
       setBusy(rulebook.kind === "none" ? "Recalling the rules…" : "Reading the rulebook…");
-      const body = await (await post("/api/prepare", config)).json();
-      onReady(newSession(config, body.brief as GameBrief, { presence, voice, wakeWords: DEFAULT_WAKE_WORDS }));
+      let brief = savedBrief(config);
+      if (!brief) {
+        brief = ((await (await post("/api/prepare", config)).json()) as { brief: GameBrief }).brief;
+        saveBrief(config, brief);
+      }
+      onReady(newSession(config, brief, { presence, voice, wakeWords: DEFAULT_WAKE_WORDS }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

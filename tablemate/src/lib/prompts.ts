@@ -1,7 +1,7 @@
 // Prompt text. The system prompts are constants so the cached prefix never changes
 // mid-game; everything volatile (phase, state, transcript) goes after the cache breakpoint.
 
-import type { GameBrief, GameConfig, TableState, Utterance } from "./types";
+import type { GameBrief, GameConfig, TableState, Utterance, Phase } from "./types";
 
 export const PERSONA = `You are Tablemate, a companion that sits at the table while friends play a board game.
 You hear the table through a microphone. Speech recognition is imperfect: little punctuation, misheard words, and speaker labels (when present) are sometimes wrong. Read generously.
@@ -37,7 +37,20 @@ You are now listening to the table. Each request shows the game playbook, the cu
 If players are mid-debate and heading to the right answer, stay quiet. If the last thing said already resolves it, stay quiet. Banter is not a cue.
 
 When you speak: one or two short sentences, spoken-word friendly, no lists, no markdown. Lead with the answer. Address the table, not "the user".
-Calibrate confidence honestly; the app only interrupts when it is high, so low confidence keeps you quiet.`;
+Calibrate confidence honestly; the app only interrupts when it is high, so low confidence keeps you quiet.
+Players rarely notice their own mistakes, and usually nobody sounds unsure: check what they did, not just what they asked. Silence about a required step (nobody discarding, no end-of-round scoring) counts.
+If you suspect a real mistake but aren't certain of the rule, raise it anyway with honest confidence: a rules expert checks it before anything reaches the table.`;
+
+export const REVIEW_SYSTEM = `${PERSONA}
+
+A colleague listening to the table wants to say something. You are the rules expert who decides. Being wrong, or repeating what the table already worked out, costs more than staying quiet.
+
+Send it only if all of these hold:
+- the rule is right for this exact game, edition and player count, and it really applies to what was said;
+- the table hasn't already corrected or answered it, including in the last line;
+- it matters: it changes the game, or people are stuck.
+
+If you send it, write the final message yourself: one or two short spoken sentences, the rule first, no lists or markdown. Fix anything inaccurate or unnecessary. If you're not sure of the rule, don't send it.`;
 
 export const ASK_SYSTEM = `${PERSONA}
 
@@ -55,6 +68,26 @@ The table is loud and informal: jokes, swearing, trash talk, football, food, sid
 Always speak Brazilian Portuguese, casual and friendly like a friend at the table (você, not tu; no European Portuguese). Keep game terms the way this table says them, in English if that's what they use.`;
   }
   return `TABLE LANGUAGE: English. Speak English.`;
+}
+
+/** Which parts of the playbook help the listener judge play in each phase. */
+const LISTENING_NEEDS: Record<Phase, (keyof GameBrief)[]> = {
+  setup: ["setupSteps", "commonMistakes"],
+  teach: ["teach", "turnStructure", "commonMistakes", "endTrigger"],
+  play: ["turnStructure", "roundEnd", "commonMistakes", "endTrigger"],
+  wrapup: ["endTrigger", "scoring", "commonMistakes"],
+};
+
+/** The listener runs all evening, so it only gets the part of the playbook that matters now. */
+export function listeningText(config: GameConfig, brief: GameBrief, phase: Phase): string {
+  const notes = Object.fromEntries(LISTENING_NEEDS[phase].map((k) => [k, brief[k]]));
+  return `GAME: ${brief.title}
+PLAYERS (${config.players.length}): ${config.players.join(", ")}
+EXPERIENCE: ${config.experience}
+${languageText(config)}
+
+PLAYBOOK FOR THIS PHASE:
+${JSON.stringify(notes)}`;
 }
 
 export function playbookText(config: GameConfig, brief: GameBrief): string {

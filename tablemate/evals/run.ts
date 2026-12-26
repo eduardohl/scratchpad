@@ -7,6 +7,7 @@
 //   --brisk                           rapid-fire talk with almost no pauses, like a loud table
 //   --no-speakers                     hide speaker names, as with browser speech recognition
 //   --no-grade                        skip the model grader (time-matching only)
+//   --max-usd 0.5                     stop once listening and reviewing cost this much (default 1)
 //   --refresh-briefs                  regenerate cached game playbooks
 
 import { createHash } from "node:crypto";
@@ -19,7 +20,8 @@ import type { GameBrief, GameConfig, ListenResult } from "../src/lib/types";
 import { modelGrader, GRADER_MODEL } from "./grade";
 import { BRISK_PAUSE, loadScripts } from "./script";
 import type { Script } from "./script";
-import { costUsd } from "../src/lib/pricing";
+import { chargeUsd, costUsd } from "../src/lib/pricing";
+import type { CallUsage } from "../src/lib/pricing";
 import { scoreScript, summarize, trustingGrader } from "./score";
 import type { ScriptScore, Summary } from "./score";
 import { DEFAULT_SIM, simulate } from "./simulate";
@@ -34,6 +36,8 @@ const option = (name: string) => {
 };
 
 const live = flag("yes");
+const maxUsd = Number(option("max-usd") ?? 1);
+if (!(maxUsd > 0)) throw new Error("--max-usd must be a positive number.");
 const repeat = Math.max(1, Number(option("repeat") ?? 1));
 const only = option("only")?.split(",").filter(Boolean);
 const speakers = !flag("no-speakers");
@@ -193,7 +197,15 @@ async function main() {
     throw new Error("Set GEMINI_API_KEY, or ANTHROPIC_API_KEY (TABLEMATE_ANTHROPIC_API_KEY in Claude Code cloud sessions), to run live.");
   }
 
-  const listener: Listener = (req) => listen(req);
+  let spent = 0;
+  const pay = (usage: CallUsage, model: string) => (spent += chargeUsd(usage, model));
+  const listener: Listener = async (req) => {
+    if (spent >= maxUsd) throw new Error(`Reached the --max-usd limit of $${maxUsd}.`);
+    const heard = await listen(req);
+    pay(heard.usage, heard.model);
+    if (heard.review) pay(heard.review.usage, heard.review.model);
+    return heard;
+  };
   const grader = grade ? modelGrader() : trustingGrader;
   const scores: ScriptScore[] = [];
   const runScripts: Script[] = [];
@@ -225,7 +237,7 @@ async function main() {
   }
   const sum = summarize(scores, runScripts);
   printSummary(sum);
-  console.log(`Actual listener cost: ${usd(costUsd(sum.usage, LISTENER_MODEL))}  (grader: ${GRADER_MODEL})`);
+  console.log(`Actual cost: $${spent.toFixed(3)} listening and reviewing, of which $${(costUsd(sum.usage, LISTENER_MODEL) ?? 0).toFixed(3)} listening (grader not included: ${grade ? GRADER_MODEL : "off"})`);
 
   const outDir = path.join(ROOT, "results");
   mkdirSync(outDir, { recursive: true });

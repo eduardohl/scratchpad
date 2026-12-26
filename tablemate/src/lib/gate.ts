@@ -284,13 +284,16 @@ const SWEEP_MS: Record<Presence, Record<Phase, number>> = {
  * When the table is busy (several new lines) but nobody said a cue phrase, glance this often.
  * Quiet mistakes ("I'll give the bank two wheat") rarely come with a cue.
  */
-const BUSY_SWEEP_MS: Record<Presence, number> = { quiet: 45_000, balanced: 20_000, guide: 15_000 };
+const BUSY_SWEEP_MS: Record<Presence, number> = { quiet: 45_000, balanced: 25_000, guide: 25_000 };
 const BUSY_LINES = 5;
 
-/** Never call the listener more often than this, whatever the cues say. */
-export const MIN_CHECK_GAP_MS = 6_000;
-/** Game watch words are common, so they earn a check less eagerly than an explicit question. */
-export const GAME_MOMENT_GAP_MS = 15_000;
+/** Someone sounds unsure: look soon, but never more often than this. */
+export const MIN_CHECK_GAP_MS = 10_000;
+/**
+ * Everything else waits and is judged together. Each check costs the same however much was
+ * said, and in the evals looking every 25 s saw just as many mistakes in time as every 6 s.
+ */
+export const ROUTINE_GAP_MS = 25_000;
 
 export interface CheckContext {
   pending: Utterance[];
@@ -322,9 +325,10 @@ export function shouldCheck(ctx: CheckContext): CheckDecision {
   const sinceCheck = now - ctx.lastCheckAt;
   const cues = new Set(pending.flatMap((u) => detectCues(u.text, ctx.watchWords)));
   if (cues.has("rule-question")) return { check: true, reason: "someone sounds unsure about a rule" };
-  if (cues.has("phase-change")) return { check: true, reason: "the table may be changing phase" };
   if (pending.some((u) => u.typed)) return { check: true, reason: "a note was typed in" };
-  if (cues.has("game-moment") && sinceCheck >= GAME_MOMENT_GAP_MS) {
+  if (sinceCheck < ROUTINE_GAP_MS) return { check: false, reason: "collecting more before looking" };
+  if (cues.has("phase-change")) return { check: true, reason: "the table may be changing phase" };
+  if (cues.has("game-moment")) {
     return { check: true, reason: "a moment where this game's rules often slip" };
   }
 

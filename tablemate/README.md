@@ -63,7 +63,7 @@ localStorage: session survives refresh            Claude API (@anthropic-ai/sdk)
 - `src/app/api/stt-token`: mints the single-use key the browser streams with; audio never passes through this server
 - `src/components/`: start screen, phase panels, companion feed
 
-Tablemate runs on Gemini or Claude (`src/lib/providers/`), depending on which key is set; Gemini wins if both are. With Gemini, `gemini-3.5-flash-lite` listens and `gemini-3.8-flash` answers and prepares games. With Claude, `claude-opus-5-5` does everything. Override with `TABLEMATE_LISTENER_MODEL` and `TABLEMATE_ANSWER_MODEL`. **All eval results so far are for Claude; Gemini hasn't been scored yet.**
+Tablemate runs on Gemini or Claude (`src/lib/providers/`), depending on which key is set; Gemini wins if both are. With Gemini, `gemini-3.5-flash-lite` listens and `gemini-3.8-flash` answers and prepares games. With Claude, `claude-opus-5-5` does everything. Override with `TABLEMATE_LISTENER_MODEL` and `TABLEMATE_ANSWER_MODEL`. See PLAN.md for eval results on both.
 
 ## Running it
 
@@ -85,7 +85,7 @@ The roadmap and milestone status are in [PLAN.md](PLAN.md).
 
 The mic needs `localhost` or HTTPS. Put a phone or tablet in the middle of the table.
 
-**Cost.** Dense talk triggers around 300 listener checks an hour. With Claude Opus that measured about $2 an hour; with Gemini Flash-Lite it should be $0.30–0.70 (from token counts, not yet measured).
+**Cost.** A cheap model listens all evening; a stronger one is asked only when there might be something worth saying, and it has the final word. With Gemini, measured per call: about $0.001 per listener check and $0.006 per expert review. A long simulated evening came to about 155 checks an hour, so roughly $0.30 an hour in all, plus $0.12 for Soniox. Playbooks are kept on the device, so replaying a game doesn't pay for it again.
 
 ## Putting it online
 

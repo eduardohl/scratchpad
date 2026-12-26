@@ -19,7 +19,7 @@ import type { CallUsage } from "../src/lib/pricing";
 import { timeline } from "./script";
 import type { Script } from "./script";
 
-export type Listener = (req: ListenRequest) => Promise<{ result: ListenResult; usage: CallUsage }>;
+export type Listener = (req: ListenRequest) => Promise<{ result: ListenResult; usage: CallUsage; review?: { usage: CallUsage; model: string } | null }>;
 
 export interface SimOptions {
   /** Pass speaker names to the listener (as cloud STT with diarization would). */
@@ -34,7 +34,7 @@ export interface SimOptions {
 export const DEFAULT_SIM: SimOptions = { speakers: true, latencyMs: 2500, tailMs: 60_000, tickMs: 500 };
 
 export type SimEvent =
-  | { type: "check"; at: number; reason: string; usage: CallUsage }
+  | { type: "check"; at: number; reason: string; usage: CallUsage; review: boolean; proposed: string }
   | { type: "surfaced"; at: number; item: FeedItem }
   | { type: "badge"; at: number; item: FeedItem; why: string }
   | { type: "dropped"; at: number; item: FeedItem; why: string }
@@ -127,8 +127,8 @@ export async function simulate(script: Script, brief: GameBrief, listener: Liste
     if (!built) continue;
     s = { ...s, seenUpTo: Math.max(s.seenUpTo, built.seenUpTo) };
     lastCheckAt = now;
-    const { result, usage } = await listener(built.request);
-    events.push({ type: "check", at: now, reason: decision.reason, usage });
+    const { result, usage, review } = await listener(built.request);
+    events.push({ type: "check", at: now, reason: decision.reason, usage, review: Boolean(review), proposed: result.intervention.message });
     inFlight = { doneAt: now + opts.latencyMs, result };
   }
 

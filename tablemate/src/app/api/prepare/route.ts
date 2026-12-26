@@ -15,10 +15,10 @@ export async function POST(req: Request) {
   if (budget instanceof Response) return budget;
   try {
     const { result, usage, model } = await prepareGame(body.data);
-    await settle(budget, usage, model);
+    await settle(budget, { usage, model });
     return NextResponse.json({ brief: result });
   } catch (err) {
-    if (err instanceof DeclinedError) await settle(budget, err.metered.usage, err.metered.model);
+    if (err instanceof DeclinedError) await settle(budget, err.metered);
     else await release(budget, err);
     return errorResponse(err);
   }

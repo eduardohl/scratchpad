@@ -14,9 +14,9 @@ export async function POST(req: Request) {
   const budget = await openHold(req, "listen");
   if (budget instanceof Response) return budget;
   try {
-    const { result, usage, model } = await listen(body.data);
-    await settle(budget, usage, model);
-    return NextResponse.json(result);
+    const heard = await listen(body.data);
+    await settle(budget, heard, ...(heard.review ? [heard.review] : []));
+    return NextResponse.json(heard.result);
   } catch (err) {
     await release(budget, err);
     return errorResponse(err);
